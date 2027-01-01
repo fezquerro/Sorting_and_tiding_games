@@ -4,13 +4,13 @@ Five calm sorting games in one installable web app, for Android and iPhone. No b
 
 | Game | What you do |
 | --- | --- |
-| **Gem Swap** | Tap misplaced patches of a big animal picture made of gems. They ride a 64-place loop and drop into the gaps that need their colour (16 cute animals) |
+| **Gem Swap** | A big animal picture made of gems, all mixed up. Tap patches to lift them: they ride a 64-place loop and drop into the gaps that need their colour (16 cute animals) |
 | **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (6 rooms) |
 | **Bottles** | Pour until each bottle holds one colour |
 | **Shelf Match** | Put three of a kind on one shelf to clear them |
 | **Colour Blend** | Swap tiles until the colours flow smoothly |
 
-Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. Gem Swap pictures grow from 22 by 22 gems at level 1 to 42 by 42 at level 17, with more of the picture mixed up each time. Tidy Rooms floors grow from 7 categories and 42 things up to 88 things, with 5 to 8 in each category (fewer on small screens), and every one can be finished.
+Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. Gem Swap pictures grow from 22 by 22 gems at level 1 to 42 by 42 at level 17, and every gem starts in the wrong place. Tidy Rooms floors grow from 7 categories and 42 things up to 88 things, with 5 to 8 in each category (fewer on small screens), and every one can be finished.
 
 ## Put it online with GitHub Pages
 

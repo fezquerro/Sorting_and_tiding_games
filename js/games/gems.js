@@ -1,4 +1,4 @@
-// Gem Swap: a big gem picture with patches in the wrong place. Tap a patch to lift it onto
+// Gem Swap: a big gem picture with every gem in the wrong place at first. Tap a patch to lift it onto
 // the loop (64 places). Gems on the loop drop into any gap that needs their colour.
 import { darker, lighter, sfx, el } from '../core.js';
 import { GEMS, PICTURES, makePicture } from './pictures.js';
@@ -69,7 +69,7 @@ export class Board {
 }
 
 const mixes = new Map();
-/** Cuts the picture into patches and deals the gems of some of them out again, mostly one colour per patch. */
+/** Cuts the picture into patches and deals all gems out again, mostly one colour per patch. No gem starts in place. */
 export function mixUp(level, rand) {
   if (mixes.has(level)) return mixes.get(level);
   const size = sizeFor(level);
@@ -82,10 +82,7 @@ export function mixUp(level, rand) {
     for (const s of seeds) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < near) { near = d; best = s; } }
     best.cells.push(i);
   });
-  const share = Math.min(0.92, 0.36 + level * 0.035);
-  const patches = rand.shuffle(seeds.filter(s => s.cells.length)).map(s => s.cells);
-  const loose = [];
-  for (let n = 0; n < size * size * share && patches.length;) { const p = patches.pop(); loose.push(p); n += p.length; }
+  const loose = rand.shuffle(seeds.filter(s => s.cells.length)).map(s => s.cells);
 
   const pool = {};
   loose.flat().forEach(i => { pool[target[i]] = (pool[target[i]] || 0) + 1; });
@@ -107,6 +104,18 @@ export function mixUp(level, rand) {
   }
   const spare = rand.shuffle(Object.keys(pool).flatMap(k => Array(pool[k]).fill(k)));
   later.forEach((i, n) => { now[i] = spare[n]; });
+  // A gem that still got its own colour trades with the closest one for which both end up misplaced.
+  // There always is one, as long as no colour fills more than half of the picture.
+  now.forEach((k, i) => {
+    if (k !== target[i]) return;
+    let other = -1, near = Infinity;
+    now.forEach((c, j) => {
+      if (c === k || target[j] === k) return;
+      const d = (i % size - j % size) ** 2 + (Math.floor(i / size) - Math.floor(j / size)) ** 2;
+      if (d < near) { near = d; other = j; }
+    });
+    if (other >= 0) { now[i] = now[other]; now[other] = k; }
+  });
   const made = { size, target, now };
   mixes.set(level, made);
   return made;
@@ -222,7 +231,7 @@ export default {
       const { size, target, now } = mixUp(level, rand);
       if (target.length !== size * size || target.some(k => !GEMS[k])) return 'has a broken picture';
       if ([...target].sort().join() !== [...now].sort().join()) return 'gems do not match the picture';
-      if (new Board(size, target, now).wrong() < size * size * 0.2) return 'has too few misplaced gems';
+      if (new Board(size, target, now).wrong() < size * size) return 'has gems in place at the start';
       return '';
     },
   },
