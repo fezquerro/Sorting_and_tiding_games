@@ -9,7 +9,15 @@ const STACK = 4;
 const HANDFUL = 24; // most gems one tap can lift, so a single tap never fills the loop
 
 const pictureIndex = level => (level - 1) % PICTURES.length;
-const sizeFor = level => Math.min(42, 22 + Math.floor((level - 1) * 1.25));
+const SIZE = 42;    // gems along each side; every level is equally hard
+const PATCH = 18;   // gems in a patch, more or less; smaller patches make it harder
+
+/** The tutorial. `share` is how much of the picture is mixed up, `room` the number of places on the loop. */
+const LESSONS = [
+  { picture: 0, size: 12, patch: 12, share: 0.4, text: 'Tap a group of round gems. They ride the loop and drop where their colour belongs.' },
+  { picture: 2, size: 14, patch: 18, share: 1, text: 'The square behind a round gem shows the colour that belongs there. Lift colours that already have a gap waiting.' },
+  { picture: 6, size: 16, patch: 16, share: 1, room: 32, text: 'Do not let the loop fill up. Stuck? The wand places every gem on the loop, and Peek shows the picture.' },
+];
 
 /** Rules of the game, without any drawing. */
 export class Board {
@@ -69,20 +77,21 @@ export class Board {
 }
 
 const mixes = new Map();
-/** Cuts the picture into patches and deals all gems out again, mostly one colour per patch. No gem starts in place. */
-export function mixUp(level, rand) {
-  if (mixes.has(level)) return mixes.get(level);
-  const size = sizeFor(level);
-  const target = makePicture(pictureIndex(level), size);
-  const patchSize = Math.min(30, 16 + level * 0.7);
-  const seeds = Array.from({ length: Math.round(size * size / patchSize) }, () => ({ x: rand() * size, y: rand() * size, cells: [] }));
+/** Cuts the picture into patches and deals all gems out again, mostly one colour per patch. Outside the tutorial no gem starts in place. */
+export function mixUp(level, rand, lesson = null) {
+  const key = lesson ? `lesson ${level}` : level;
+  if (mixes.has(key)) return mixes.get(key);
+  const { picture, size, patch, share } = lesson ?? { picture: pictureIndex(level), size: SIZE, patch: PATCH, share: 1 };
+  const target = makePicture(picture, size);
+  const seeds = Array.from({ length: Math.round(size * size / patch) }, () => ({ x: rand() * size, y: rand() * size, cells: [] }));
   target.forEach((_, i) => {
     const x = i % size + 0.5, y = Math.floor(i / size) + 0.5;
     let best = null, near = Infinity;
     for (const s of seeds) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < near) { near = d; best = s; } }
     best.cells.push(i);
   });
-  const loose = rand.shuffle(seeds.filter(s => s.cells.length)).map(s => s.cells);
+  const patches = rand.shuffle(seeds.filter(s => s.cells.length)).map(s => s.cells);
+  const loose = patches.slice(0, Math.ceil(patches.length * share));
 
   const pool = {};
   loose.flat().forEach(i => { pool[target[i]] = (pool[target[i]] || 0) + 1; });
@@ -106,7 +115,7 @@ export function mixUp(level, rand) {
   later.forEach((i, n) => { now[i] = spare[n]; });
   // A gem that still got its own colour trades with the closest one for which both end up misplaced.
   // There always is one, as long as no colour fills more than half of the picture.
-  now.forEach((k, i) => {
+  if (share === 1) now.forEach((k, i) => {
     if (k !== target[i]) return;
     let other = -1, near = Infinity;
     now.forEach((c, j) => {
@@ -117,7 +126,7 @@ export function mixUp(level, rand) {
     if (other >= 0) { now[i] = now[other]; now[other] = k; }
   });
   const made = { size, target, now };
-  mixes.set(level, made);
+  mixes.set(key, made);
   return made;
 }
 
@@ -219,10 +228,11 @@ export default {
   id: 'gems',
   title: 'Gem Swap',
   how: 'Tap patches of round gems to sort the picture.',
+  lessons: LESSONS,
   cheer: level => `${PICTURES[pictureIndex(level)]}, every gem in place`,
   preview: () => `<img src="${pictureUrl(1, 30, 20)}" alt="">`,
   admin: {
-    thumb: level => `<img class="pixels" src="${pictureUrl(pictureIndex(level), sizeFor(level))}" alt="">`,
+    thumb: level => `<img class="pixels" src="${pictureUrl(pictureIndex(level), SIZE)}" alt="">`,
     label(level, rand) {
       const { size, target, now } = mixUp(level, rand);
       return `${PICTURES[pictureIndex(level)]}, ${size} by ${size}, ${new Board(size, target, now).wrong()} misplaced`;
@@ -237,12 +247,12 @@ export default {
   },
 
   create(ctx) {
-    const start = mixUp(ctx.level, ctx.rand);
+    const start = mixUp(ctx.level, ctx.rand, ctx.lesson);
     const { size, target } = start;
     const board = new Board(size, target, start.now.slice());
-    let room = ROOM, wands = 1, jammed = false, over = false, peek = 0, shine = -1, chain = 0;
+    let room = ctx.lesson?.room ?? ROOM, wands = 1, jammed = false, over = false, peek = 0, shine = -1, chain = 0;
     let offset = 0;
-    let slots = Array.from({ length: ROOM / STACK }, () => []);   // each holds up to 4 gems { k, ready }
+    let slots = Array.from({ length: room / STACK }, () => []);   // each holds up to 4 gems { k, ready }
     const twinkles = [];  // { i, t }: small flashes on gems that are in place
     const flights = [];   // { k, from(), to(), t, speed, done() }
     const load = () => slots.reduce((n, s) => n + s.length, 0);

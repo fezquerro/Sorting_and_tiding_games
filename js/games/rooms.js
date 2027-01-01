@@ -51,4 +51,36 @@ export const ROOMS = [
       ['Bunnies', 'bunny'], ['Robots', 'robot:*'], ['Dolls', 'doll:*'],
     ],
   },
+  {
+    name: 'The living room', wall: '#F6DDC0', floor: '#D2A679',
+    zones: [
+      ['Dice', 'dice'], ['Puzzle pieces', 'puzzle:*'], ['Cars', 'car:*'], ['Teddies', 'teddy'], ['Balloons', 'balloon:*'],
+      ['Trains', 'train:*'], ['Drums', 'drum:*'], ['Books', 'book:*'], ['Blocks', 'block:*'], ['Robots', 'robot:*'],
+      ['Yo-yos', 'yoyo:*'], ['Dolls', 'doll:*'], ['Ring towers', 'rings'],
+    ],
+  },
+  {
+    name: 'The classroom', wall: '#D3E6F2', floor: '#D9CDB4',
+    zones: [
+      ['Pencils', 'pencil:*'], ['Books', 'book:*'], ['Blocks', 'block:*'], ['Dice', 'dice'], ['Puzzle pieces', 'puzzle:*'],
+      ['Spinning tops', 'top:*'], ['Planes', 'plane:*'], ['Dinosaurs', 'dino:*'], ['Stars', 'star:*'], ['Bunnies', 'bunny'],
+      ['Drums', 'drum:*'], ['Caps', 'cap:*'], ['Balls', 'ball:*'],
+    ],
+  },
+  {
+    name: 'The attic', wall: '#DCC7B0', floor: '#B98D68',
+    zones: [
+      ['Rockets', 'rocket:*'], ['Dolls', 'doll:*'], ['Drums', 'drum:*'], ['Kites', 'kite:*'], ['Trains', 'train:*'],
+      ['Dice', 'dice'], ['Teddies', 'teddy'], ['Spinning tops', 'top:*'], ['Boats', 'boat:*'], ['Ring towers', 'rings'],
+      ['Robots', 'robot:*'], ['Books', 'book:*'], ['Caps', 'cap:*'],
+    ],
+  },
+  {
+    name: 'The treehouse', wall: '#CFE3BC', floor: '#C99F6E',
+    zones: [
+      ['Kites', 'kite:*'], ['Planes', 'plane:*'], ['Yo-yos', 'yoyo:*'], ['Dinosaurs', 'dino:*'], ['Balls', 'ball:*'],
+      ['Balloons', 'balloon:*'], ['Bunnies', 'bunny'], ['Rockets', 'rocket:*'], ['Caps', 'cap:*'], ['Buckets', 'bucket:*'],
+      ['Stars', 'star:*'], ['Ducks', 'duck'], ['Boats', 'boat:*'],
+    ],
+  },
 ];

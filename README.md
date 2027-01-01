@@ -4,13 +4,15 @@ Five calm sorting games in one installable web app, for Android and iPhone. No b
 
 | Game | What you do |
 | --- | --- |
-| **Gem Swap** | A big animal picture made of gems, all mixed up. Tap patches to lift them: they ride a 64-place loop and drop into the gaps that need their colour (16 cute animals) |
-| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (6 rooms) |
+| **Gem Swap** | A big animal picture made of gems, all mixed up. Tap patches to lift them: they ride a 64-place loop and drop into the gaps that need their colour (30 cute animals) |
+| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (10 rooms) |
 | **Bottles** | Pour until each bottle holds one colour |
 | **Shelf Match** | Put three of a kind on one shelf to clear them |
 | **Colour Blend** | Swap tiles until the colours flow smoothly |
 
-Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. Gem Swap pictures grow from 22 by 22 gems at level 1 to 42 by 42 at level 17, and every gem starts in the wrong place. Tidy Rooms floors grow from 7 categories and 42 things up to 88 things, with 5 to 8 in each category (fewer on small screens), and every one can be finished.
+Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. In these two games every level is equally hard, from the first one on. Gem Swap pictures have 42 by 42 gems, and every gem starts in the wrong place. Tidy Rooms floors have up to 96 things in 12 categories (fewer on small screens), and every one can be finished.
+
+Both games have a tutorial of three short lessons. It is offered the first time you open the game and can be skipped at any moment. Later it is under **How to play** in the list of levels (tap the level number).
 
 ## Put it online with GitHub Pages
 
@@ -59,8 +61,9 @@ Then open http://localhost:8123.
 | Look of the gems | `cutSquare()` (in place) and `cutRound()` (misplaced, and on the loop) in `js/games/gems.js`, colours in `GEMS` in `pictures.js` |
 | Rooms and categories | `ROOMS` in `js/games/rooms.js` |
 | Room backgrounds | `SCENES` in `js/games/scenes.js`, one for each room name |
-| Tidy Rooms rules | `OPEN` (categories at a time), `SPARE` (spare spaces; also draw the place in `trayArt`) and `stock()` and `MOST` (number of things), `roomSize()` (how much bigger than the screen the room is), `ZOOM` (size of the things) in `js/games/tidy.js` |
+| Tidy Rooms rules | `OPEN` (categories at a time), `SPARE` (spare spaces; also draw the place in `trayArt`) and `stock()` and `MOST` (number of things), `RISK` (how easily you get stuck), `roomSize()` (how much bigger than the screen the room is), `ZOOM` (size of the things) in `js/games/tidy.js` |
 | Object drawings | `DRAW` in `js/things.js`, their tints in `js/art.js` |
-| Difficulty | `sizeFor()`, `mixUp()` and `HANDFUL` in `gems.js`, `deal()` in `bottles.js`, `stock()` in `shelves.js`, `SIZES` in `blend.js` |
+| Tutorials | `LESSONS` in `gems.js` and `tidy.js` |
+| Difficulty | `SIZE`, `PATCH` and `HANDFUL` in `gems.js`, `deal()` in `bottles.js`, `stock()` in `shelves.js`, `SIZES` in `blend.js` |
 
 If you add a new file, also add it to `FILES` in `sw.js` so it is available offline. Changes you upload show up the next time the app is opened online.

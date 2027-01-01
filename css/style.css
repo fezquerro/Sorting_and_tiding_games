@@ -278,6 +278,12 @@ dialog.win::backdrop { background: rgb(18 32 48 / .12); }
 .room .drop { animation: drop .5s cubic-bezier(.3, 1.4, .5, 1); }
 @keyframes drop { from { transform: translateY(-130px); } }
 
+/* The tutorial's bar: what to do, and a way out */
+.play .adminbar.coach { width: min(calc(100% - 20px), 460px); align-items: center; gap: 8px; padding: 8px 8px 8px 14px; }
+.coach p { flex: 1; min-height: 0; padding: 0; font-weight: 600; line-height: 19px; }
+.coach b { margin-right: 4px; color: var(--accent); }
+.coach button { flex: none; }
+
 /* Bottles */
 .p-bottles { --bg: #FFE3A3; }
 .rack { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: space-evenly; justify-content: center; gap: 8px var(--gap); padding: 26px 12px 6px; }
@@ -349,6 +355,8 @@ dialog.win::backdrop { background: rgb(18 32 48 / .12); }
   .tools button { padding: 8px 10px; font-size: 14px; }
   .adminbar { position: absolute; left: 8px; top: 166px; width: 132px; flex-direction: column; text-align: center; }
   .status:has(+ .adminbar) { display: none; }
+  .play:not(.p-rooms) .adminbar.coach { width: 132px; padding: 8px; font-size: 12px; }
+  .play:not(.p-rooms) .coach p { line-height: 15px; }
   .shelves { grid-template-columns: repeat(5, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {

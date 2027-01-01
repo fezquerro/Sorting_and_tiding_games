@@ -10,10 +10,18 @@ import { shade } from '../things.js';
 const OPEN = 2;    // categories that are open at once
 const SPARE = 3;   // spaces for things that have to wait
 const ZOOM = 1.3;  // size of things on the floor
-const MOST = 88;   // things in the fullest rooms
+const MOST = 96;   // things in a room, when the screen is big enough; every level is equally hard
+const RISK = 0.85; // how often a careless player should get stuck, from 0 to 1
 const PILE = 0, WAIT = 1, HOME = 2;   // where a thing is
 
 const roomFor = level => ROOMS[(level - 1) % ROOMS.length];
+/** The tutorial, in the playroom: categories, things in each, and how often a careless player gets stuck. `near` is how far from the middle and from the boxes things lie, to keep them in view. */
+const LESSONS = [
+  { zones: 3, each: 3, risk: 0, near: [145, 330], text: 'Two boxes are open. Tap the toys that belong in them. A full box makes room for the next one.' },
+  { zones: 5, each: 4, risk: 0, text: 'Drag to look around the room. A toy for a later box waits on the tray, which holds three.' },
+  { zones: 6, each: 5, risk: 0.2, heap: 0.2, near: [190, 400], text: 'Take what lies on top first. Stuck? The bulb shows a good move and the arrow goes one step back.' },
+];
+const LESSON_ROOM = 5;   // the level that is in the playroom
 
 // ---------- rules, without any drawing ----------
 const masks = new Map();
@@ -146,12 +154,12 @@ export class Rules {
 }
 
 const TINTS = ['red', 'blue', 'yellow', 'green', 'orange', 'violet', 'pink', 'aqua'];
-/** The categories of a level and the things in them: seven with six things each at first, later more of both. */
-function stock(level, most = MOST) {
-  const rand = levelRand('rooms-stock', level);
-  const all = rand.shuffle(roomFor(level).zones);
-  const count = Math.min(all.length, 7 + Math.floor((level - 1) / 3));
-  const total = Math.min(most, count * TINTS.length, 40 + level * 2);
+/** The categories of a level and the things in them. */
+function stock(level, most = MOST, lesson = null) {
+  const rand = levelRand(lesson ? 'rooms-learn' : 'rooms-stock', level);
+  const all = rand.shuffle(roomFor(lesson ? LESSON_ROOM : level).zones.slice());
+  const count = lesson ? lesson.zones : Math.min(all.length, 12);
+  const total = lesson ? count * lesson.each : Math.min(most, count * TINTS.length);
   const zones = all.slice(0, count).map(([name, ...kinds], z) => {
     const tints = rand.shuffle(TINTS);
     return { name, items: Array.from({ length: Math.floor((total + z) / count) }, (_, i) => kinds[i % kinds.length].replace('*', tints[i])) };
@@ -160,7 +168,7 @@ function stock(level, most = MOST) {
 }
 
 /** Where everything goes on a screen of w by h pixels, in drawing units. `top` is where the header ends. */
-function layout(w, h, top, admin) {
+function layout(w, h, top, bar) {
   const tall = h > w;
   const W = tall ? Math.max(360, 600 * w / h) : 500 * w / h;
   const px = W / w, H = h * px;             // units in a pixel
@@ -171,7 +179,7 @@ function layout(w, h, top, admin) {
   const tray = tall ? [W / 2, y + 114 * k] : [left + 454 * k, y + 42 * k];
   const ui = tall ? y + 142 * k : y + 84 * k;   // where boxes and tray end
   const area = roomSize(W, H, Math.ceil(ui / 10) * 10);
-  return { W, H, k, signs, tray, area, depth: area.H + (admin ? 62 * px : 0) };   // admin mode's bar needs some floor under it
+  return { W, H, k, signs, tray, area, depth: area.H + bar * px };   // the bar of admin mode or the tutorial needs some floor under it
 }
 /** The whole room for a screen of W by H units: you see a part of it at a time. */
 function roomSize(W, H, ui) {
@@ -189,20 +197,21 @@ function floorTop(area, x) {
 
 const piles = new Map();
 /** Throws things on the floor until they can be tidied and are about as hard as the level should be. */
-export function makePile(level, area = PHONE) {
-  const key = [level, area.W, area.H, area.ui].join();
+export function makePile(level, area = PHONE, lesson = null) {
+  const key = [level, area.W, area.H, area.ui, !!lesson].join();
   if (piles.has(key)) return piles.get(key);
   const rand = levelRand('rooms-pile', level);
-  const want = Math.min(0.7, 0.08 + level * 0.03);
-  const ledges = spots(roomFor(level)).map(([x, y]) => [Math.round(x + area.W / 2), Math.round(y + corner(area)) - 12])
+  const want = lesson ? lesson.risk : RISK;
+  const [x0, x1, y1] = lesson?.near ? [area.W / 2 - lesson.near[0], area.W / 2 + lesson.near[0], area.ui + lesson.near[1]] : [28, area.W - 28, area.H - 34];   // where things can lie
+  const ledges = lesson ? [] : spots(roomFor(level)).map(([x, y]) => [Math.round(x + area.W / 2), Math.round(y + corner(area)) - 12])
     .filter(([x, y]) => x > 24 && x < area.W - 24 && y > area.ui + 24);
   // small screens get fewer things, so that they do not end up in one heap
   let room = 0;
   for (let x = 30; x < area.W - 28; x += 10) room += 10 * Math.max(0, area.H - 34 - floorTop(area, x));
-  const most = Math.max(42, Math.min(MOST, Math.floor(room / 3300)));
-  let best = null, heap = 0.35, mix = 0.35 + level * 0.03;   // share of things thrown onto others, and how mixed up they are
+  const most = Math.max(42, Math.min(MOST, Math.floor(room / 2900)));
+  let best = null, heap = lesson ? lesson.heap ?? 0 : 0.45, mix = lesson ? 0.2 : 0.9;   // share of things thrown onto others, and how mixed up they are
   for (let go = 0; go < 40; go++) {
-    const { zones, things } = stock(level, most);
+    const { zones, things } = stock(level, most, lesson);
     // things of early categories lie mostly on top; the more that is mixed up, the harder it gets
     const order = rand.shuffle(zones.map((_, z) => z)), mess = zones.length * mix;
     things.forEach(t => { t.key = rand() * mess - order.indexOf(t.z); });
@@ -214,12 +223,12 @@ export function makePile(level, area = PHONE) {
         // half on top of something that lies on the floor already
         const u = things[rand.int(ledges.length, n - 1)], turn = rand() * 6.283, off = rand.int(26, 46);
         const x = Math.round(u.x + Math.cos(turn) * off), y = Math.round(u.y + Math.sin(turn) * off);
-        if (x >= 28 && x <= area.W - 28 && y <= area.H - 34 && y >= floorTop(area, x)) { t.x = x; t.y = y; return; }
+        if (x >= x0 && x <= x1 && y <= y1 && y >= floorTop(area, x)) { t.x = x; t.y = y; return; }
       }
       // of a few random places take the emptiest, so that the whole floor is used
       let far = -1;
       for (let i = 0; i < 4;) {
-        const x = rand.int(28, area.W - 28), y = rand.int(area.ui + 36, area.H - 34);
+        const x = rand.int(x0, x1), y = rand.int(area.ui + 36, y1);
         if (y < floorTop(area, x)) continue;
         i++;
         const near = Math.min(999, ...things.slice(0, n).map(u => Math.hypot(u.x - x, u.y - y)));
@@ -265,6 +274,7 @@ export default {
   id: 'rooms',
   title: 'Tidy Rooms',
   how: 'Tap what belongs in the two boxes',
+  lessons: LESSONS,
   cheer: level => `${roomFor(level).name} is spotless`,
 
   admin: {
@@ -277,11 +287,11 @@ export default {
   },
 
   create(ctx) {
-    const room = roomFor(ctx.level);
+    const { lesson } = ctx, room = roomFor(lesson ? LESSON_ROOM : ctx.level);
     const box = ctx.host.getBoundingClientRect();
-    const plan = layout(box.width, box.height, ctx.host.parentElement.querySelector('.status').getBoundingClientRect().bottom - box.top, ctx.admin);
+    const plan = layout(box.width, box.height, ctx.host.parentElement.querySelector('.status').getBoundingClientRect().bottom - box.top, ctx.admin ? 62 : lesson ? 130 : 0);
     const { W, H, k } = plan;
-    const pile = makePile(ctx.level, plan.area) ?? makePile(ctx.level);
+    const pile = makePile(ctx.level, plan.area, lesson) ?? makePile(ctx.level, PHONE, lesson);
     const { rules, zones } = pile;
     const RW = plan.area.W, RH = plan.depth;     // size of the whole room
     const things = pile.things.map((t, n) => ({ ...t, n, pileX: t.x, pileY: t.y }));
@@ -597,8 +607,10 @@ export default {
     sizes.observe(ctx.host);
     fit();
     refresh(true);
-    ctx.status('Drag to look around the room');
-    ctx.later(() => { if (!past.length && !over) ctx.status(this.how); }, 4000);
+    if (!lesson) {
+      ctx.status('Drag to look around the room');
+      ctx.later(() => { if (!past.length && !over) ctx.status(this.how); }, 4000);
+    }
 
     return {
       solve() {

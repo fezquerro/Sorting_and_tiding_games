@@ -163,14 +163,17 @@ function stopGame() {
   current = null;
 }
 
-function play(def, level, admin = false) {
+/** `mode` is 'admin', 'learn' for a lesson of the tutorial, or nothing. Only normal play counts as progress. */
+function play(def, level, mode = '') {
+  const admin = mode === 'admin', lesson = mode === 'learn' ? def.lessons[level - 1] : null;
+  const name = lesson ? `Lesson ${level}` : `Level ${level}`;
   stopGame();
   if (admin) markOpened(def.id, level);
-  else store.set(`at:${def.id}`, level);
+  else if (!lesson) store.set(`at:${def.id}`, level);
   const page = el(`<main class="play p-${def.id}">
     <header>
       <a class="round" href="${admin ? `#/admin/${def.id}` : '#/'}" aria-label="${admin ? 'Back to the level list' : 'Back to all games'}">${ICON.back}</a>
-      <button class="level" aria-label="${def.title}, level ${level}. Choose a level"><strong>${def.title}</strong><small>Level ${level}</small></button>
+      <button class="level" aria-label="${def.title}, ${name}. Choose a level"><strong>${def.title}</strong><small>${name}</small></button>
       <button class="round" data-restart aria-label="Restart level">${ICON.restart}</button>
     </header>
     <p class="status" aria-live="polite"></p>
@@ -179,8 +182,8 @@ function play(def, level, admin = false) {
   </main>`);
   app.replaceChildren(page);
   document.title = `${def.title} - All Sorted`;
-  page.querySelector('.level').onclick = () => { if (admin) location.hash = `#/admin/${def.id}`; else showLevels(def, level); };
-  page.querySelector('[data-restart]').onclick = () => play(def, level, admin);
+  page.querySelector('.level').onclick = () => { if (admin) location.hash = `#/admin/${def.id}`; else showLevels(def, lesson ? levelAt(def.id) : level); };
+  page.querySelector('[data-restart]').onclick = () => play(def, level, mode);
 
   const run = current = { timers: new Set(), game: null, won: false };
   const tools = page.querySelector('.tools');
@@ -190,7 +193,8 @@ function play(def, level, admin = false) {
     host: page.querySelector('.stage'),
     level,
     admin,
-    rand: levelRand(def.id, level),
+    lesson,
+    rand: levelRand(lesson ? `${def.id}-learn` : def.id, level),
     toast,
     status(text) { if (status.textContent !== text) status.textContent = text; },
     later(fn, ms) {
@@ -216,11 +220,13 @@ function play(def, level, admin = false) {
     win(delay = 500) {
       if (run.won || current !== run) return;
       run.won = true;
-      if (!admin) {
+      if (!admin && !lesson) {
         store.set(`unlocked:${def.id}`, Math.max(unlocked(def.id), level + 1));
         store.set(`at:${def.id}`, level + 1);
       }
       ctx.later(() => { sfx.win(); confetti(); }, delay);
+      if (lesson && level === def.lessons.length) store.set(`taught:${def.id}`, true);
+      if (lesson) { ctx.later(() => lessonDone(def, level), delay + 900); return; }
       ctx.later(() => {
         const node = el(`<div class="card"><h2>${def.cheer(level)}</h2><p>Level ${level} is done.</p>
           <button class="btn" data-next autofocus>Play level ${level + 1}</button>
@@ -234,6 +240,35 @@ function play(def, level, admin = false) {
   ctx.status(def.how);
   run.game = def.create(ctx);
   if (admin) status.after(adminBar(def, level, () => { if (!run.won) run.game.solve(); }));
+  else if (lesson) {
+    const bar = el(`<div class="adminbar coach"><p><b>${level} of ${def.lessons.length}</b> ${lesson.text}</p><button>Skip tutorial</button></div>`);
+    bar.querySelector('button').onclick = () => endTutorial(def);
+    status.after(bar);
+  } else if (def.lessons && unlocked(def.id) === 1 && !store.get(`taught:${def.id}`, false)) offerTutorial(def);
+}
+
+// ---------- tutorial: a few easy lessons, for who wants them ----------
+function endTutorial(def) {
+  store.set(`taught:${def.id}`, true);
+  location.hash = `#/${def.id}`;
+}
+function offerTutorial(def) {
+  const node = el(`<div class="card"><h2>New to ${def.title}?</h2><p>Learn it in ${def.lessons.length} short lessons, or start right away.</p>
+    <button class="btn" data-learn autofocus>Show me how</button><button class="btn quiet" data-skip>Skip</button></div>`);
+  const answer = () => { store.set(`taught:${def.id}`, true); sheet.close(); };
+  node.querySelector('[data-learn]').onclick = () => { answer(); location.hash = `#/${def.id}/learn/1`; };
+  node.querySelector('[data-skip]').onclick = answer;
+  openSheet(node);
+}
+function lessonDone(def, level) {
+  const last = level === def.lessons.length;
+  const node = el(`<div class="card"><h2>${last ? 'You are ready' : 'Well done'}</h2><p>${last ? 'That is all there is to know.' : `Lesson ${level} of ${def.lessons.length} is done.`}</p>
+    <button class="btn" data-next autofocus>${last ? `Play level ${levelAt(def.id)}` : 'Next lesson'}</button>
+    ${last ? '' : '<button class="btn quiet" data-skip>Skip the rest</button>'}</div>`);
+  node.querySelector('[data-next]').onclick = () => { sheet.close(); if (last) endTutorial(def); else location.hash = `#/${def.id}/learn/${level + 1}`; };
+  const skip = node.querySelector('[data-skip]');
+  if (skip) skip.onclick = () => { sheet.close(); endTutorial(def); };
+  openSheet(node, 'win');
 }
 
 function showLevels(def, level) {
@@ -241,10 +276,18 @@ function showLevels(def, level) {
   const count = Math.max(20, Math.ceil((top + 5) / 5) * 5);
   const node = el(`<div class="card"><h2>${def.title}</h2><p>${def.how}</p><div class="levels">
     ${Array.from({ length: count }, (_, i) => i + 1).map(n => `<button data-n="${n}" ${n > top ? 'disabled' : ''} ${n === level ? 'aria-current="true"' : ''} aria-label="Level ${n}${n > top ? ', locked' : ''}">${n > top ? ICON.lock : n}</button>`).join('')}
-    </div><button class="btn quiet" data-close>Close</button></div>`);
+    </div>${def.lessons ? '<button class="btn quiet" data-learn>How to play</button>' : ''}<button class="btn quiet" data-close>Close</button></div>`);
   node.onclick = e => {
+    if (e.target.closest('[data-learn]')) {
+      sheet.close();
+      if (location.hash === `#/${def.id}/learn/1`) play(def, 1, 'learn'); else location.hash = `#/${def.id}/learn/1`;
+    }
     const n = e.target.closest('[data-n]');
-    if (n) { sheet.close(); play(def, Number(n.dataset.n)); }
+    if (n) {
+      sheet.close();
+      // from a lesson, go back to the game's own address first
+      if (location.hash.includes('/learn/')) { store.set(`at:${def.id}`, Number(n.dataset.n)); location.hash = `#/${def.id}`; } else play(def, Number(n.dataset.n));
+    }
     if (e.target.closest('[data-close]')) sheet.close();
   };
   openSheet(node);
@@ -256,15 +299,16 @@ function route() {
   if (sheet.open) sheet.close();
   const parts = location.hash.slice(2).split('/');
   const admin = parts[0] === 'admin';
-  const [id, number] = admin ? parts.slice(1) : parts;
+  const [id, number, lesson] = admin ? parts.slice(1) : parts;
   const def = GAMES.find(g => g.id === id);
-  if (admin && def && Number(number) >= 1) play(def, Math.floor(Number(number)), true);
+  if (admin && def && Number(number) >= 1) play(def, Math.floor(Number(number)), 'admin');
   else if (admin) {
     stopGame();
     app.replaceChildren(adminPage(GAMES, def ?? GAMES[0]));
     document.title = 'Admin mode - All Sorted';
     scrollTo(0, 0);
-  } else if (def) play(def, levelAt(def.id));
+  } else if (def?.lessons?.[lesson - 1] && number === 'learn') play(def, Number(lesson), 'learn');
+  else if (def) play(def, levelAt(def.id));
   else { stopGame(); showHome(); }
 }
 window.addEventListener('hashchange', route);

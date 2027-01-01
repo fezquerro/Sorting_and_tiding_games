@@ -1,6 +1,6 @@
 // Offline support. Online: always the newest files. Offline or very slow: the saved copy.
 // Add any new file to FILES so it is also available offline.
-const CACHE = 'all-sorted-v11';
+const CACHE = 'all-sorted-v12';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/admin.js', 'js/core.js', 'js/art.js', 'js/things.js',
