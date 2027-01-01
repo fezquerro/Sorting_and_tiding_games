@@ -37,6 +37,21 @@ const drawersU = (u, v0, v1, z0, z1, rows, cols, c) => cells(rows, cols, (r, k) 
 });
 function cells(rows, cols, draw) { let s = ''; for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) s += draw(r, k); return s; }
 
+/** A round window on a side facing away from the left wall. */
+const ring = (u, v, z, r, c) => { const [x, y] = point(u, v, z); return `<circle r="${r}" transform="matrix(1 -.5 0 1 ${x} ${y})" fill="${shade('S', c)}" stroke="${INK}" stroke-width="1.300"/>`; };
+/** A case full of books along the left ('U') or the right ('V') wall, from a to b. */
+function bookcase(side, back, a, b, deep, high) {
+  const on = side === 'U' ? onU : onV, colors = ['#D98B85', '#8DB6D2', '#E3BC73', '#9FC6A2', '#B9A4E3', '#E9A06B'];
+  const body = side === 'U' ? shadow(0, a, deep, b) + box(back, a, deep, b, 0, high, '#A96B42') : shadow(a, 0, b, deep) + box(a, back, b, deep, 0, high, '#A96B42');
+  let s = body;
+  for (let r = 0; r < 3; r++) {
+    const z = 5 + r * (high - 5) / 3, tall = (high - 5) / 3 - 5;
+    s += on(deep, a + 5, b - 5, z, z + tall, V('#6B4130'), 1);
+    for (let p = a + 7, n = r * 2; p < b - 17; n++) { const w = 7 + (n * 5 + r) % 6; s += on(deep, p, p + w, z, z + tall * (.68 + (n * 3 % 5) * .06), D(colors[n % 6]), .8); p += w + (n % 5 === 4 ? 8 : 0); }
+  }
+  return s;
+}
+
 // `spots` are places on the furniture where things can lie
 const SCENES = {
   'The bedroom': {
@@ -103,6 +118,37 @@ const SCENES = {
       + shadow(40, 0, 104, 46) + box(40, 0, 104, 46, 0, 44, '#B98654') + [14, 29].map(z => onV(46, 40, 104, z, z + 2, '#7E532F', 0)).join('') + box(44, 2, 92, 40, 44, 82, '#CF9B62') + [56, 69].map(z => onV(40, 44, 92, z, z + 2, '#7E532F', 0)).join('')
       + [122, 158].map(u => onV(0, u, u + 7, 0, 150, D('#A9774A'), 1)).join('') + [14, 36, 58, 80, 102, 124].map(z => onV(0, 120, 167, z, z + 6, D('#CF9B62'), 1)).join('')
       + dots([[0, 30, 128], [0, 44, 138], [0, 56, 126], [0, 156, 136], [0, 172, 126], [0, 188, 138], [20, 0, 134], [36, 0, 124], [52, 0, 138], [186, 0, 132], [204, 0, 142]], 13, '#6DAF62') + dots([[0, 36, 134], [0, 176, 134], [30, 0, 132], [196, 0, 138]], 9, '#8FCB78'),
+  },
+  'The music room': {
+    paper: 'stripes', ground: 'planks', rug: ['#F3CFD8', '#C2607C'], spots: [[24, 72, 82]],
+    art: () => pane(onU, 156, 206, 74, 126, '#C2607C') + picture(onU, 64, 116, 96, 128, '#FFE9C2', '#B9A4E3') + shadow(0, 36, 66, 146) + box(0, 36, 34, 146, 0, 78, '#5A3A46') + box(34, 36, 62, 146, 30, 42, '#5A3A46') + box(54, 38, 61, 46, 0, 30, '#5A3A46') + box(54, 136, 61, 144, 0, 30, '#5A3A46') + top(37, 41, 60, 141, 42.500, '#FFFDF6', 1)
+      + Array.from({ length: 13 }, (_, i) => face([[37, 48.700 + i * 7.100, 42.600], [60, 48.700 + i * 7.100, 42.600]], 'none', .7)).join('') + [0, 1, 3, 4, 5, 7, 8, 10, 11, 12].map(i => top(37, 46.700 + i * 7.100, 51, 50.700 + i * 7.100, 43, '#2F2530', 0)).join('') + onU(34, 74, 108, 48, 68, '#FFF8EC', 1) + [52, 57, 62].map(z => onU(34, 78, 104, z, z + 1, '#8E7C86', 0)).join('') + box(0, 34, 37, 148, 78, 82, '#6E4A57')
+      + shadow(0, 164, 46, 206) + box(0, 164, 46, 206, 0, 32, '#C2607C') + box(0, 162, 48, 208, 32, 40, '#E08AA0')
+      + shadow(46, 0, 156, 40) + box(46, 0, 156, 40, 0, 56, '#C98F5F') + cells(1, 3, (r, k) => onV(40, 51 + k * 35, 82 + k * 35, 5, 51, V('#7B4C30'), 1)) + [[55, 64, '#E5484D'], [65, 72, '#3B78E7'], [88, 96, '#FFC933'], [97, 107, '#3FA860'], [123, 133, '#8A5BD6'], [134, 142, '#FF8D2B']].map(([a, b, c]) => onV(40, a, b, 6, 44, D(c), .9)).join('') + box(43, 0, 159, 43, 56, 60, '#E0AE7A')
+      + box(62, 10, 94, 32, 60, 70, '#F7D275') + box(110, 8, 142, 34, 60, 88, '#8C5A6B') + onV(34, 114, 138, 64, 84, V('#3B3A48'), 1),
+  },
+  'The library': {
+    paper: 'stripes', ground: 'planks', rug: ['#D9E6C5', '#7C9C5E'], spots: [],
+    art: () => pane(onU, 152, 204, 74, 128, '#7C9C5E') + bookcase('U', 0, 36, 138, 44, 126) + shadow(0, 154, 56, 212) + box(0, 154, 16, 212, 0, 62, '#7FA36B') + box(16, 154, 56, 164, 0, 36, '#7FA36B') + box(16, 164, 54, 202, 0, 24, '#8FB57A') + box(16, 202, 56, 212, 0, 36, '#7FA36B')
+      + bookcase('V', 0, 46, 158, 40, 126),
+  },
+  'The toy shop': {
+    paper: 'dots', ground: 'checks', rug: ['#FFF0C2', '#F2A33C'], spots: [[32, 168, 50]],
+    art: () => pane(onU, 84, 148, 76, 128, '#F28CA2') + shadow(0, 34, 58, 210) + box(0, 34, 58, 210, 0, 46, '#F28CA2') + [0, 1, 2, 3, 4].map(i => onU(58, 38 + i * 35, 55 + i * 35, 0, 46, '#FFF6EE', .6)).join('') + box(0, 32, 62, 212, 46, 51, '#FFF6EE') + box(14, 50, 44, 84, 51, 72, '#6CA2EF') + onU(44, 55, 79, 56, 68, V('#DDF1E4'), 1)
+      + shadow(44, 0, 164, 40) + box(44, 0, 164, 40, 0, 116, '#8CC9D6') + cells(3, 3, (r, k) => onV(40, 49 + k * 38, 83 + k * 38, 5 + r * 37, 37 + r * 37, D('#E9F7F8'), 1)) + cells(3, 3, (r, k) => onV(40, 55 + k * 38, 77 + k * 38, 5 + r * 37, 22 + ((r + k) % 3) * 4 + r * 37, D(['#E5484D', '#FFC933', '#8A5BD6', '#3FA860', '#FF8FB8', '#3B78E7', '#FF8D2B', '#45C4C0', '#E5484D'][r * 3 + k]), 1) + onV(40, 64 + k * 38, 68 + k * 38, 5 + r * 37, 22 + ((r + k) % 3) * 4 + r * 37, '#FFF6EE', 0))
+      + box(41, 0, 167, 44, 116, 122, '#F28CA2'),
+  },
+  'The beach hut': {
+    paper: 'boards', ground: 'planks', rug: ['#CDEFF2', '#4FB3C2'], spots: [[30, 150, 40]],
+    art: () => pane(onU, 82, 150, 68, 126, '#FFD27A') + shadow(0, 34, 60, 206) + box(0, 34, 60, 206, 0, 28, '#FDF6E6') + drawersU(60, 36, 204, 2, 26, 1, 4, '#BFE6EA') + box(2, 36, 58, 204, 28, 38, '#FF9F7A') + [52, 86, 120, 154, 188].map(v => top(2, v, 58, v + 10, 38.500, '#FFF6EE', 0) + onU(58, v, v + 10, 28, 38, '#FFF6EE', 0)).join('')
+      + [[58, '#3FB5C4', '#FFF6EE'], [92, '#FFC933', '#E5484D'], [126, '#F28CA2', '#FFF6EE']].map(([u, c, d]) => { const [x, y] = point(u, 8, 0); return `<g transform="translate(${x} ${y}) skewY(26.500)"><path d="M0 0Q-15-30-14-72-11-112 0-126 11-112 14-72 15-30 0 0z" fill="${D(c)}" stroke="${INK}" stroke-width="1.300"/><path d="M-3-5V-118H3V-5z" fill="${d}"/><path d="M-14-58H14V-48H-14z" fill="${d}" opacity=".9"/></g>`; }).join('')
+      + shadow(150, 0, 200, 44) + box(150, 0, 200, 44, 0, 40, '#FFF6EE') + box(150, 0, 200, 44, 14, 24, '#3FB5C4') + box(147, 0, 203, 47, 40, 48, '#3FB5C4'),
+  },
+  'The laundry room': {
+    paper: 'tiles', ground: 'checks', rug: ['#E8DDF5', '#9B82C9'], spots: [[30, 176, 54]],
+    art: () => pane(onU, 130, 186, 80, 128, '#B9A4E3') + shadow(0, 34, 58, 210) + [36, 92].map(v => box(0, v, 56, v + 54, 0, 52, '#F6F7FA') + onU(56, v + 4, v + 50, 42, 49, D('#DCE3EA'), .9) + knob(56, v + 42, 45.500, '#E5484D') + ring(56, v + 27, 21, 17, '#C3CCD6') + ring(56, v + 27, 21, 12, '#7CCBEA')).join('') + box(0, 148, 56, 210, 0, 52, '#B9A4E3') + drawersU(56, 148, 210, 3, 50, 2, 1, '#D3C5EE') + box(0, 34, 59, 212, 52, 57, '#FFFDF8')
+      + box(10, 48, 40, 78, 57, 74, '#8FB2E8') + box(12, 50, 38, 76, 74, 80, '#FFF6EE') + shadow(44, 0, 104, 48) + box(44, 0, 104, 48, 0, 46, '#E3BE8C') + [10, 20, 30].map(z => onV(48, 46, 102, z, z + 2, '#A9774A', 0)).join('') + box(48, 4, 100, 44, 46, 54, '#F2A39A') + box(54, 8, 92, 40, 54, 61, '#9CC4EE')
+      + onV(0, 46, 200, 110, 113, '#C98F5F', 1) + [[58, '#F7D275'], [92, '#9CD1B0'], [126, '#F2A39A'], [160, '#9CC4EE']].map(([u, c]) => onV(1, u, u + 24, 76, 111, D(c), 1)).join('') + shadow(122, 0, 180, 42) + box(122, 0, 180, 42, 0, 50, '#F6F7FA') + drawersV(42, 122, 180, 2, 48, 2, 1, '#D3C5EE') + box(119, 0, 183, 45, 50, 54, '#FFFDF8'),
   },
 };
 

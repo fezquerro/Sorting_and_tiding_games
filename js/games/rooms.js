@@ -83,4 +83,44 @@ export const ROOMS = [
       ['Stars', 'star:*'], ['Ducks', 'duck'], ['Boats', 'boat:*'],
     ],
   },
+  {
+    name: 'The music room', wall: '#F0D9E4', floor: '#C99A78',
+    zones: [
+      ['Drums', 'drum:*'], ['Spinning tops', 'top:*'], ['Stars', 'star:*'], ['Balloons', 'balloon:*'], ['Bunnies', 'bunny'],
+      ['Robots', 'robot:*'], ['Dice', 'dice'], ['Dolls', 'doll:*'], ['Trains', 'train:*'], ['Yo-yos', 'yoyo:*'],
+      ['Books', 'book:*'], ['Dinosaurs', 'dino:*'],
+    ],
+  },
+  {
+    name: 'The library', wall: '#E9DFC6', floor: '#B98662',
+    zones: [
+      ['Books', 'book:*'], ['Pencils', 'pencil:*'], ['Puzzle pieces', 'puzzle:*'], ['Teddies', 'teddy'], ['Dice', 'dice'],
+      ['Blocks', 'block:*'], ['Planes', 'plane:*'], ['Rockets', 'rocket:*'], ['Dinosaurs', 'dino:*'], ['Cars', 'car:*'],
+      ['Stars', 'star:*'], ['Caps', 'cap:*'], ['Ring towers', 'rings'],
+    ],
+  },
+  {
+    name: 'The toy shop', wall: '#D6EEF2', floor: '#F0D6C4',
+    zones: [
+      ['Robots', 'robot:*'], ['Ring towers', 'rings'], ['Dolls', 'doll:*'], ['Balls', 'ball:*'], ['Kites', 'kite:*'],
+      ['Blocks', 'block:*'], ['Cars', 'car:*'], ['Teddies', 'teddy'], ['Trains', 'train:*'], ['Yo-yos', 'yoyo:*'],
+      ['Drums', 'drum:*'], ['Puzzle pieces', 'puzzle:*'], ['Rockets', 'rocket:*'],
+    ],
+  },
+  {
+    name: 'The beach hut', wall: '#CFEAF0', floor: '#DDBB8C',
+    zones: [
+      ['Buckets', 'bucket:*'], ['Boats', 'boat:*'], ['Balls', 'ball:*'], ['Kites', 'kite:*'], ['Ducks', 'duck'],
+      ['Caps', 'cap:*'], ['Stars', 'star:*'], ['Planes', 'plane:*'], ['Balloons', 'balloon:*'], ['Dinosaurs', 'dino:*'],
+      ['Spinning tops', 'top:*'], ['Bunnies', 'bunny'], ['Cars', 'car:*'],
+    ],
+  },
+  {
+    name: 'The laundry room', wall: '#DCD3EE', floor: '#C9D3E0',
+    zones: [
+      ['Caps', 'cap:*'], ['Teddies', 'teddy'], ['Bunnies', 'bunny'], ['Ducks', 'duck'], ['Balls', 'ball:*'],
+      ['Yo-yos', 'yoyo:*'], ['Boats', 'boat:*'], ['Blocks', 'block:*'], ['Dice', 'dice'], ['Pencils', 'pencil:*'],
+      ['Ring towers', 'rings'], ['Dolls', 'doll:*'], ['Balloons', 'balloon:*'],
+    ],
+  },
 ];

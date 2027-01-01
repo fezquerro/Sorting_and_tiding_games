@@ -4,8 +4,8 @@ Five calm sorting games in one installable web app, for Android and iPhone. No b
 
 | Game | What you do |
 | --- | --- |
-| **Gem Swap** | A big animal picture made of gems, all mixed up. Tap patches to lift them: they ride a 64-place loop and drop into the gaps that need their colour (30 cute animals) |
-| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (10 rooms) |
+| **Gem Swap** | A big animal picture made of gems, all mixed up. Tap patches to lift them: they ride a 64-place loop and drop into the gaps that need their colour (50 cute animals) |
+| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (15 rooms) |
 | **Bottles** | Pour until each bottle holds one colour |
 | **Shelf Match** | Put three of a kind on one shelf to clear them |
 | **Colour Blend** | Swap tiles until the colours flow smoothly |
