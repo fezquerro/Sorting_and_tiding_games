@@ -53,7 +53,7 @@ function confetti() {
 // ---------- menu ----------
 const PREVIEW = {
   gems: () => `<div class="pv-gems">${gems.preview()}</div>`,
-  rooms: () => `<div class="pv-row">${['book:blue', 'book:yellow', 'book:red', 'teddy', 'plant'].map(itemSvg).join('')}</div>`,
+  rooms: () => `<div class="pv-row">${['book:blue', 'book:yellow', 'book:red', 'teddy', 'car:red'].map(itemSvg).join('')}</div>`,
   bottles() {
     const fill = [[2, 2, 2, 2], [0, 1, 1], [4, 0, 4, 4]];
     return `<div class="pv-bottles">${fill.map(t => `<div>${t.map(c => `<i style="background:${COLORS[c].hex}"></i>`).join('')}</div>`).join('')}</div>`;

@@ -72,7 +72,7 @@ const SCENES = {
       + shadow(0, 34, 52, 216) + box(0, 34, 52, 216, 0, 40, '#FFF6E8') + ['#F2A39A', '#F7D275', '#9CC4EE'].map((c, i) => onU(52, 39 + i * 59, 93 + i * 59, 5, 35, D(c), 1) + onU(52, 57 + i * 59, 75 + i * 59, 22, 28, '#FFF6E8', .9)).join('') + box(0, 34, 52, 216, 40, 46, '#B9A4E3')
       + shadow(44, 0, 154, 42) + box(44, 0, 154, 42, 0, 58, '#FFF6E8') + cells(2, 3, (r, k) => onV(42, 49 + k * 34, 80 + k * 34, 4 + r * 27, 28 + r * 27, D(['#9CD1B0', '#F7B27F', '#B9A4E3', '#F7D275', '#9CC4EE', '#F2A39A'][r * 3 + k]), 1) + knob(64 + k * 34, 42, 16 + r * 27, '#FFF6E8')) + box(41, 0, 157, 45, 58, 62, '#E3B47C'),
   },
-  'The garden shed': {
+  'The toy shed': {
     paper: 'boards', ground: 'planks', rug: ['#E6D3A6', '#B98F51'], spots: [[30, 168, 56]],
     art: () => pane(onU, 74, 134, 74, 126) + shadow(0, 26, 58, 210) + [[4, 30], [46, 30], [4, 196], [46, 196]].map(([u, v]) => box(u, v, u + 8, v + 8, 0, 50, '#9A6B42')).join('') + box(2, 40, 50, 194, 14, 19, '#B98654') + box(8, 60, 44, 104, 19, 38, '#D8B27C') + box(10, 126, 42, 176, 19, 34, '#8CA4B0') + box(0, 24, 58, 212, 50, 56, '#CF9B62') + [82, 140].map(v => face([[0, v, 56.200], [58, v, 56.200]], 'none', .8)).join('')
       + shadow(44, 0, 102, 46) + box(44, 0, 102, 46, 0, 42, '#CF9B62') + [14, 28].map(z => onV(46, 44, 102, z, z + 2, '#7E532F', 0) + face([[102, 0, z], [102, 46, z]], 'none', 1)).join('') + onV(46, 49, 55, 0, 42, D('#E0B17A'), 1) + onV(46, 91, 97, 0, 42, D('#E0B17A'), 1)
@@ -94,6 +94,14 @@ const GROUNDS = {
   checks: c => [76, 76, rect(0, 0, 38, 38, lt(c, .45)) + rect(38, 38, 38, 38, lt(c, .45)) + [0, 38].map(q => rect(q, 0, 1, 76, dk(c, .12)) + rect(0, q, 76, 1, dk(c, .12))).join('')],
 };
 
+/** What hangs on the walls past the furniture, where you get to by looking around. */
+const beyond = room => {
+  const wood = '#C98F5F', hill = dk(room.floor, .1);
+  return picture(onU, 240, 286, 80, 122, '#FFE9C2', hill) + pane(onU, 334, 394, 72, 126, room.wall) + picture(onU, 450, 500, 80, 122, '#CDE9F5', hill)
+    + onV(0, 222, 290, 0, 132, '#FFF8EC') + onV(0, 228, 284, 0, 126, D(wood)) + [[10, 56], [66, 116]].map(([a, b]) => onV(0, 236, 276, a, b, V(lt(wood, .2)), 1)).join('') + knob(234, 0, 61)
+    + picture(onV, 330, 382, 80, 122, '#CDE9F5', hill) + pane(onV, 434, 494, 72, 126, room.wall);
+};
+
 /** The whole room with its corner at x, y. */
 export function scene(room, x, y) {
   const s = SCENES[room.name], [rug, trim] = s.rug, key = room.name.replace(/\W/g, '');
@@ -108,7 +116,7 @@ export function scene(room, x, y) {
       ${top(0, 0, 3000, 3000, 0, room.floor, 0)}${top(0, 0, 3000, 3000, 0, `url(#${key}F)`, 0)}${wall('L')}${wall('R')}
       ${top(0, 0, 6, 1600, 0, 'rgb(40 20 50 / .14)', 0)}${top(0, 0, 1600, 6, 0, 'rgb(40 20 50 / .14)', 0)}
       ${top(106, 106, 452, 452, -4, dk(trim, .25))}${top(106, 106, 452, 452, 0, D(trim))}${top(118, 118, 440, 440, 0, rug, 0)}${top(128, 128, 430, 430, 0, `none" stroke-dasharray="6 5`, 0).replace('stroke-dasharray', `stroke="${trim}" stroke-width="2.5" stroke-dasharray`)}
-      ${s.art()}
+      ${beyond(room)}${s.art()}
     </g>`;
 }
 /** Places on the furniture, from the corner. */

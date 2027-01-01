@@ -5,12 +5,12 @@ Five calm sorting games in one installable web app, for Android and iPhone. No b
 | Game | What you do |
 | --- | --- |
 | **Gem Swap** | Tap misplaced patches of a big animal picture made of gems. They ride a 64-place loop and drop into the gaps that need their colour (16 cute animals) |
-| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait (6 rooms) |
+| **Tidy Rooms** | Tap things to tidy them: two categories are open at a time, and a tray holds 3 things that have to wait. The room is bigger than the screen: drag to look around (6 rooms) |
 | **Bottles** | Pour until each bottle holds one colour |
 | **Shelf Match** | Put three of a kind on one shelf to clear them |
 | **Colour Blend** | Swap tiles until the colours flow smoothly |
 
-Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. Gem Swap pictures grow from 22 by 22 gems at level 1 to 42 by 42 at level 17, with more of the picture mixed up each time. Tidy Rooms floors grow from 6 categories and 18 things up to 42 things, with 3 or 4 in each category (fewer on small screens), and every one can be finished.
+Levels never run out. Gem Swap pictures and Tidy Rooms repeat in new arrangements once you have seen them all. Gem Swap pictures grow from 22 by 22 gems at level 1 to 42 by 42 at level 17, with more of the picture mixed up each time. Tidy Rooms floors grow from 7 categories and 42 things up to 88 things, with 5 to 8 in each category (fewer on small screens), and every one can be finished.
 
 ## Put it online with GitHub Pages
 
@@ -59,7 +59,7 @@ Then open http://localhost:8123.
 | Look of the gems | `cutSquare()` (in place) and `cutRound()` (misplaced, and on the loop) in `js/games/gems.js`, colours in `GEMS` in `pictures.js` |
 | Rooms and categories | `ROOMS` in `js/games/rooms.js` |
 | Room backgrounds | `SCENES` in `js/games/scenes.js`, one for each room name |
-| Tidy Rooms rules | `OPEN` (categories at a time), `SPARE` (spare spaces; also draw the place in `trayArt`) and `stock()` (number of things), `ZOOM` (their size) in `js/games/tidy.js` |
+| Tidy Rooms rules | `OPEN` (categories at a time), `SPARE` (spare spaces; also draw the place in `trayArt`) and `stock()` and `MOST` (number of things), `roomSize()` (how much bigger than the screen the room is), `ZOOM` (size of the things) in `js/games/tidy.js` |
 | Object drawings | `DRAW` in `js/things.js`, their tints in `js/art.js` |
 | Difficulty | `sizeFor()`, `mixUp()` and `HANDFUL` in `gems.js`, `deal()` in `bottles.js`, `stock()` in `shelves.js`, `SIZES` in `blend.js` |
 

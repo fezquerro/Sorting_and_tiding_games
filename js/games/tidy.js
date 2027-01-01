@@ -1,5 +1,6 @@
 // Tidy Rooms: tap things to tidy them. Two categories are open at a time; when one is finished the next
 // comes up. Only things with nothing on top can be taken, and a tray holds three that have to wait.
+// The room is bigger than the screen: drag to look around. The boxes and the tray stay where they are.
 import { sfx, replay, levelRand, darker as dk, lighter as lt } from '../core.js';
 import { drawItem, itemName } from '../art.js';
 import { ROOMS } from './rooms.js';
@@ -9,6 +10,7 @@ import { shade } from '../things.js';
 const OPEN = 2;    // categories that are open at once
 const SPARE = 3;   // spaces for things that have to wait
 const ZOOM = 1.3;  // size of things on the floor
+const MOST = 88;   // things in the fullest rooms
 const PILE = 0, WAIT = 1, HOME = 2;   // where a thing is
 
 const roomFor = level => ROOMS[(level - 1) % ROOMS.length];
@@ -144,15 +146,15 @@ export class Rules {
 }
 
 const TINTS = ['red', 'blue', 'yellow', 'green', 'orange', 'violet', 'pink', 'aqua'];
-/** The categories of a level and the things in them: three each at first, later four in more and more of them. */
-function stock(level, most = 42) {
+/** The categories of a level and the things in them: seven with six things each at first, later more of both. */
+function stock(level, most = MOST) {
   const rand = levelRand('rooms-stock', level);
   const all = rand.shuffle(roomFor(level).zones);
-  const count = Math.min(all.length, 6 + Math.floor((level - 1) / 3), Math.floor(most / 3));
-  const extra = Math.min(count, Math.floor(level / 5), most - count * 3);
+  const count = Math.min(all.length, 7 + Math.floor((level - 1) / 3));
+  const total = Math.min(most, count * TINTS.length, 40 + level * 2);
   const zones = all.slice(0, count).map(([name, ...kinds], z) => {
     const tints = rand.shuffle(TINTS);
-    return { name, items: Array.from({ length: z < extra ? 4 : 3 }, (_, i) => kinds[i % kinds.length].replace('*', tints[i])) };
+    return { name, items: Array.from({ length: Math.floor((total + z) / count) }, (_, i) => kinds[i % kinds.length].replace('*', tints[i])) };
   });
   return { zones, things: zones.flatMap((zone, z) => zone.items.map(id => ({ id, z }))) };
 }
@@ -168,14 +170,20 @@ function layout(w, h, top, admin) {
   const signs = [[left + 8 * k, y], [left + 184 * k, y]];
   const tray = tall ? [W / 2, y + 114 * k] : [left + 454 * k, y + 42 * k];
   const ui = tall ? y + 142 * k : y + 84 * k;   // where boxes and tray end
-  return { W, H, k, signs, tray, area: { W: Math.floor(W / 20) * 20, H: Math.floor((H - (admin ? 62 * px : 0)) / 20) * 20, ui: Math.ceil(ui / 10) * 10 }, middle: W / 2 };
+  const area = roomSize(W, H, Math.ceil(ui / 10) * 10);
+  return { W, H, k, signs, tray, area, depth: area.H + (admin ? 62 * px : 0) };   // admin mode's bar needs some floor under it
 }
-const PHONE = { W: 360, H: 780, ui: 230 };   // an ordinary phone, for admin mode's check and pictures
+/** The whole room for a screen of W by H units: you see a part of it at a time. */
+function roomSize(W, H, ui) {
+  const wide = Math.ceil(Math.max(640, W * 1.2) / 20) * 20;
+  return { W: wide, H: Math.ceil(Math.max(H * 1.35, ui + wide / 4 + 440) / 20) * 20, ui };
+}
+const PHONE = roomSize(360, 780, 230);       // an ordinary phone, for admin mode's check and pictures
 const corner = area => area.ui + 4;          // height at which the walls and the floor meet
 /** Highest place for a thing at x: in front of the furniture along the walls. */
 function floorTop(area, x) {
   const dx = x - area.W / 2;
-  const depth = dx < -215 || dx > 170 ? 30 : dx < 0 ? 88 : 62;
+  const depth = dx < -215 ? 76 : dx < 0 ? 88 : dx > 212 ? 34 : 66;
   return Math.max(area.ui + 36, corner(area) + Math.abs(dx) / 2 + depth);
 }
 
@@ -191,21 +199,26 @@ export function makePile(level, area = PHONE) {
   // small screens get fewer things, so that they do not end up in one heap
   let room = 0;
   for (let x = 30; x < area.W - 28; x += 10) room += 10 * Math.max(0, area.H - 34 - floorTop(area, x));
-  const most = Math.max(21, Math.min(42, Math.floor(room / 2300)));
-  let best = null;
+  const most = Math.max(42, Math.min(MOST, Math.floor(room / 3300)));
+  let best = null, heap = 0.35, mix = 0.35 + level * 0.03;   // share of things thrown onto others, and how mixed up they are
   for (let go = 0; go < 40; go++) {
     const { zones, things } = stock(level, most);
     // things of early categories lie mostly on top; the more that is mixed up, the harder it gets
-    const order = rand.shuffle(zones.map((_, z) => z)), mess = zones.length * Math.max(0.15, (0.35 + level * 0.03) * (1 - go / 30));
+    const order = rand.shuffle(zones.map((_, z) => z)), mess = zones.length * mix;
     things.forEach(t => { t.key = rand() * mess - order.indexOf(t.z); });
     things.sort((p, q) => p.key - q.key);
-    const tries = 3 + Math.floor(go / 3);   // spread things out more when the pile keeps being too hard
     things.forEach((t, n) => {
       t.tilt = rand.int(-32, 32);
       if (n < ledges.length) { [t.x, t.y] = ledges[n]; t.tilt = rand.int(-10, 10); return; }
-      // of a few random places take the emptiest, so the whole floor is used but things still overlap
+      if (n > ledges.length + 4 && rand() < heap) {
+        // half on top of something that lies on the floor already
+        const u = things[rand.int(ledges.length, n - 1)], turn = rand() * 6.283, off = rand.int(26, 46);
+        const x = Math.round(u.x + Math.cos(turn) * off), y = Math.round(u.y + Math.sin(turn) * off);
+        if (x >= 28 && x <= area.W - 28 && y <= area.H - 34 && y >= floorTop(area, x)) { t.x = x; t.y = y; return; }
+      }
+      // of a few random places take the emptiest, so that the whole floor is used
       let far = -1;
-      for (let i = 0; i < tries;) {
+      for (let i = 0; i < 4;) {
         const x = rand.int(28, area.W - 28), y = rand.int(area.ui + 36, area.H - 34);
         if (y < floorTop(area, x)) continue;
         i++;
@@ -214,8 +227,10 @@ export function makePile(level, area = PHONE) {
       }
     });
     const rules = new Rules(things, order);
-    if (!rules.solve(rules.start(), 200)) continue;
-    const risk = rules.risk(rand), off = Math.abs(risk - want);
+    const fine = rules.solve(rules.start(), 200), risk = fine ? rules.risk(rand) : 1, off = Math.abs(risk - want);
+    // the next try is looser when this one was too hard, and the other way round
+    if (risk > want) { heap = Math.max(0, heap - 0.05); mix = Math.max(0.15, mix * 0.94); } else { heap = Math.min(0.8, heap + 0.05); mix = Math.min(1.2, mix * 1.06); }
+    if (!fine) continue;
     if (!best || off < best.off) best = { zones, things, rules, risk, off };
     if (off < 0.1 || (go > 14 && off < 0.25)) break;
   }
@@ -253,7 +268,7 @@ export default {
   cheer: level => `${roomFor(level).name} is spotless`,
 
   admin: {
-    label(level) { const { zones, things } = stock(level); return `${roomFor(level).name}, ${things.length} things in ${zones.length} categories`; },
+    label(level) { const { zones, things } = makePile(level) ?? stock(level); return `${roomFor(level).name}, ${things.length} things in ${zones.length} categories`; },
     thumb(level) {
       const pile = makePile(level), { W, H, ui } = PHONE;
       return `<svg viewBox="0 ${ui} ${W} ${H - ui}"><rect width="${W}" height="${H}" fill="${roomFor(level).floor}"/>${(pile?.things ?? []).map(t => `<g transform="translate(${t.x} ${t.y}) rotate(${t.tilt}) scale(${ZOOM})">${drawItem(t.id)}</g>`).join('')}</svg>`;
@@ -268,8 +283,8 @@ export default {
     const { W, H, k } = plan;
     const pile = makePile(ctx.level, plan.area) ?? makePile(ctx.level);
     const { rules, zones } = pile;
-    const shift = (W - plan.area.W) / 2;
-    const things = pile.things.map((t, n) => ({ ...t, n, x: t.x + shift, pileX: t.x + shift, pileY: t.y }));
+    const RW = plan.area.W, RH = plan.depth;     // size of the whole room
+    const things = pile.things.map((t, n) => ({ ...t, n, pileX: t.x, pileY: t.y }));
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let at = rules.start();
     let space = things.map(() => null);          // which tray space a waiting thing has
@@ -278,22 +293,85 @@ export default {
     const past = [];                             // earlier { at, space, signs }, for Undo
     let over = false;
 
-    ctx.host.innerHTML = `<svg class="backdrop" viewBox="0 0 ${W} ${H}" aria-hidden="true">${scene(room, plan.middle, corner(plan.area))}</svg>
-    <svg class="room" viewBox="0 0 ${W} ${H}">
+    ctx.host.innerHTML = `<div class="world"><svg class="backdrop" viewBox="0 0 ${RW} ${RH}" aria-hidden="true">${scene(room, RW / 2, corner(plan.area))}</svg>
+    <svg class="room" viewBox="0 0 ${RW} ${RH}">
       <defs><filter id="shade" x="-10%" y="-10%" width="120%" height="120%"><feComponentTransfer><feFuncR type="linear" slope=".72"/><feFuncG type="linear" slope=".7"/><feFuncB type="linear" slope=".78"/></feComponentTransfer></filter></defs>
       <g data-layer="floor">${things.map(t => `<g class="thing" data-n="${t.n}"></g>`).join('')}</g>
-    </svg>
+    </svg></div>
+    <div class="veil" style="--wall:${room.wall}"></div>
+    ${['left', 'right', 'up', 'down'].map(side => `<i class="more ${side}" aria-hidden="true"></i>`).join('')}
     <svg class="room over" viewBox="0 0 ${W} ${H}">
       <g style="pointer-events:none">${plan.signs.map(([x, y]) => `<g class="sign" transform="translate(${x} ${y}) scale(${k})"></g>`).join('')}
         <g class="tray" transform="translate(${plan.tray}) scale(${k})">${trayArt()}</g></g>
       <g data-layer="air"></g>
     </svg>`;
-    const svg = ctx.host.querySelector('.room');
+    const world = ctx.host.querySelector('.world');
+    const svg = world.querySelector('.room');
+    const veil = ctx.host.querySelector('.veil');         // hides what slides behind the boxes and the tray
     const upper = ctx.host.querySelector('.over');        // a layer of its own, so that flying things do not repaint the floor
     const floor = svg.querySelector('[data-layer=floor]');
     const air = upper.querySelector('[data-layer=air]');   // things on the tray or on their way
     const boards = [...upper.querySelectorAll('.sign')];
     const tray = upper.querySelector('.tray');
+
+    // ---------- looking around ----------
+    const cam = { x: (RW - W) / 2, y: 0 };       // the point of the room at the top left of the screen, in units
+    let view = { s: 1, x: 0, y: 0 };             // pixels in a unit, and the empty edge when the screen was turned
+    let gliding = 0;
+    const between = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+    function look(x, y) {
+      const ex = view.x / view.s, ey = view.y / view.s;
+      const loX = ex, hiX = RW - W - ex, loY = ey, hiY = RH - H - ey;
+      cam.x = between(x, loX, hiX);
+      cam.y = between(y, loY, hiY);
+      world.style.transform = `translate3d(${view.x - cam.x * view.s}px, ${view.y - cam.y * view.s}px, 0)`;
+      veil.style.opacity = between(cam.y / 50, 0, 1);
+      const more = { left: cam.x - loX, right: hiX - cam.x, up: cam.y - loY, down: hiY - cam.y };
+      for (const side in more) ctx.host.querySelector(`.more.${side}`).classList.toggle('on', more[side] > 12);
+    }
+    /** Keeps the room in step with the boxes, which the browser scales to fit, also when the phone is turned. */
+    function fit() {
+      const { clientWidth: w, clientHeight: h } = ctx.host;
+      if (!w || !h) return;
+      const s = Math.min(w / W, h / H);
+      view = { s, x: (w - W * s) / 2, y: (h - H * s) / 2 };
+      world.style.width = `${RW * s}px`;
+      world.style.height = `${RH * s}px`;
+      ctx.host.style.setProperty('--ui', `${view.y + plan.area.ui * s}px`);
+      look(cam.x, cam.y);
+    }
+    const halt = () => { cancelAnimationFrame(gliding); gliding = 0; };
+    function glideTo(x, y) {
+      halt();
+      if (calm) { look(x, y); return; }
+      const from = { ...cam }, began = performance.now();
+      const step = now => {
+        const p = Math.min(1, Math.max(0, (now - began) / 380)), q = 1 - (1 - p) ** 3;
+        look(from.x + (x - from.x) * q, from.y + (y - from.y) * q);
+        gliding = p < 1 ? requestAnimationFrame(step) : 0;
+      };
+      gliding = requestAnimationFrame(step);
+    }
+    /** Goes on a little after a quick swipe. Speeds are in units per millisecond. */
+    function coast(vx, vy) {
+      let last = performance.now();
+      const step = now => {
+        const ms = Math.max(0, Math.min(50, now - last)), slow = Math.exp(-ms / 260);
+        last = now;
+        look(cam.x + vx * ms, cam.y + vy * ms);
+        vx *= slow;
+        vy *= slow;
+        gliding = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+      };
+      gliding = requestAnimationFrame(step);
+    }
+    /** Brings a thing on the floor into view. Returns true when the room had to move. */
+    function reveal(t) {
+      const x = t.pileX - cam.x, y = t.pileY - cam.y, top = plan.area.ui + 34, low = H - 50 - (RH - plan.area.H);
+      if (x > 40 && x < W - 40 && y > top && y < low) return false;
+      glideTo(t.pileX - W / 2, t.pileY - (top + low) / 2);
+      return true;
+    }
 
     const place = (t, x, y) => { t.x = x; t.y = y; t.node.setAttribute('transform', `translate(${x} ${y})`); };
     function draw(t) {
@@ -309,7 +387,9 @@ export default {
 
     /** Flies a thing to where `at` says it is. `board` is the sign it goes to. */
     function send(t, board, delay = 0) {
-      const fromX = t.x, fromY = t.y, home = at[t.n] === HOME;
+      // things on the floor move with the room, things in the air do not
+      const home = at[t.n] === HOME, was = t.node.parentNode === floor, is = at[t.n] === PILE, turn = is - was;
+      const fromX = t.x + turn * cam.x, fromY = t.y + turn * cam.y;
       t.node.getAnimations({ subtree: true }).forEach(a => a.cancel());
       t.node.removeAttribute('filter');
       draw(t);
@@ -426,35 +506,40 @@ export default {
       const was = past.pop(), moved = things.filter(t => was.at[t.n] !== at[t.n]);
       ({ at, space, signs } = was);
       moved.forEach(t => send(t));
+      const back = moved.find(t => at[t.n] === PILE);
+      if (back) reveal(back);
       sfx.pick();
       ctx.status('One step back');
       refresh(true);
     }
     function showOne() {
       if (over) return;
-      const moves = rules.solve(at, 12000);
+      const moves = rules.solve(at, 4000);
       if (!moves) {
         ctx.toast('I see no way to finish from here. Undo a few steps.');
         undo.nudge();
         return;
       }
       const t = things[moves[0][0]], board = signs.indexOf(t.z);
-      replay(t.node, 'wiggle');
-      replay(board < 0 ? tray : boards[board], 'on');
+      ctx.later(() => {
+        replay(t.node, 'wiggle');
+        replay(board < 0 ? tray : boards[board], 'on');
+      }, at[t.n] === PILE && reveal(t) ? 400 : 0);
     }
 
     /** The thing whose drawing is under the finger, or else a near one that can be taken. */
-    function thingAt(e) {
-      const hits = document.elementsFromPoint(e.clientX, e.clientY).filter(q => ctx.host.contains(q) && q.closest('.thing'));
+    function thingAt(x, y) {
+      const hits = document.elementsFromPoint(x, y).filter(q => ctx.host.contains(q) && q.closest('.thing'));
       const owner = q => things[q.closest('.thing').dataset.n];
       const shape = hits.find(q => !q.classList.contains('hit'));
       return shape ? owner(shape) : hits.map(owner).find(t => rules.free(at, t.n));
     }
-    const tap = e => {
-      if (over || e.button) return;
-      const t = thingAt(e);
+    function tap(x, y) {
+      if (over) return;
+      const t = thingAt(x, y);
       if (!t || at[t.n] === HOME) return;
-      e.preventDefault();
+      // the room slides behind the boxes and the tray: what is hidden there cannot be tapped
+      if (at[t.n] === PILE && y < ctx.host.getBoundingClientRect().top + view.y + plan.area.ui * view.s) return;
       if (at[t.n] === WAIT) { replay(t.node, 'wiggle'); ctx.status(`The ${itemName(t.id)} waits for its box.`); return; }
       const on = rules.covers(at, t.n);
       if (on.length) {
@@ -466,9 +551,54 @@ export default {
         replay(t.node, 'wiggle');
         ctx.status(`The tray is full. Look for ${signs.filter(z => z !== null).map(z => zones[z].name).join(' or ')}.`);
       } else move(t);
+    }
+
+    // one finger: a tap takes a thing, a drag moves the room
+    let drag = null;
+    ctx.host.addEventListener('pointerdown', e => {
+      if (e.button || drag) return;
+      halt();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y, on: false, trail: [] };
+      // keeps the finger when it slides over the buttons or off the screen
+      try { ctx.host.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
+    });
+    ctx.host.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.on && Math.hypot(dx, dy) < 9) return;
+      drag.on = true;
+      look(drag.camX - dx / view.s, drag.camY - dy / view.s);
+      drag.trail.push([performance.now(), cam.x, cam.y]);
+      if (drag.trail.length > 6) drag.trail.shift();
+    });
+    ctx.host.addEventListener('pointerup', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { on, trail, x, y } = drag;
+      drag = null;
+      if (!on) { tap(x, y); return; }
+      const now = performance.now(), [t0, x0, y0] = trail[0], [t1, x1, y1] = trail.at(-1);
+      if (!calm && now - t1 < 60 && t1 - t0 > 8) coast((x1 - x0) / (t1 - t0), (y1 - y0) / (t1 - t0));
+    });
+    ctx.host.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drag = null; });
+    ctx.host.addEventListener('wheel', e => {
+      e.preventDefault();
+      halt();
+      const step = e.deltaMode ? 30 : 1, [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+      look(cam.x + dx * step / view.s, cam.y + dy * step / view.s);
+    }, { passive: false });
+    const keys = e => {
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!way || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      glideTo(cam.x + way[0] * W * .4, cam.y + way[1] * H * .3);
     };
-    ctx.host.addEventListener('pointerdown', tap);
+    window.addEventListener('keydown', keys);
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(ctx.host);
+    fit();
     refresh(true);
+    ctx.status('Drag to look around the room');
+    ctx.later(() => { if (!past.length && !over) ctx.status(this.how); }, 4000);
 
     return {
       solve() {
@@ -481,7 +611,7 @@ export default {
         });
         win();
       },
-      destroy() {},
+      destroy() { halt(); sizes.disconnect(); window.removeEventListener('keydown', keys); },
     };
   },
 };

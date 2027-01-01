@@ -1,47 +1,54 @@
 // The rooms of Tidy Rooms: colours, and the categories that can come up in each. The game is in tidy.js.
 // A category is one type of thing: its name and the drawings it uses, in turns. `:*` gives each one another
-// colour. A level takes some of the categories, more on later levels, with three or four things in each.
+// colour. A level takes some of the categories, more on later levels, with five to eight things in each.
+// Only toys and things to play with: no food and no tools.
 export const ROOMS = [
   {
     name: 'The bedroom', wall: '#BFD9EE', floor: '#DDB083',
     zones: [
-      ['Books', 'book:*'], ['Teddies', 'teddy'], ['Clocks', 'clock:*'], ['Lamps', 'lamp:*'], ['Candles', 'candle:*'], ['Glasses', 'glasses:*'],
-      ['Socks', 'sock:*'], ['Shirts', 'shirt:*'], ['Shorts', 'shorts:*'], ['Bags', 'bag:*'], ['Caps', 'cap:*'],
+      ['Teddies', 'teddy'], ['Bunnies', 'bunny'], ['Dolls', 'doll:*'], ['Books', 'book:*'], ['Stars', 'star:*'],
+      ['Robots', 'robot:*'], ['Trains', 'train:*'], ['Rockets', 'rocket:*'], ['Puzzle pieces', 'puzzle:*'], ['Dinosaurs', 'dino:*'],
+      ['Caps', 'cap:*'], ['Drums', 'drum:*'],
     ],
   },
   {
     name: 'The kitchen', wall: '#FFE2A8', floor: '#C7DAD6',
     zones: [
-      ['Milk', 'milk'], ['Cheese', 'cheese'], ['Carrots', 'carrot'], ['Fish', 'fish'], ['Plates', 'plate'], ['Cups', 'cup:*'], ['Jam', 'jar'],
-      ['Pans', 'pan'], ['Pots', 'pot:*'], ['Spoons', 'spoon'], ['Whisks', 'whisk'], ['Apples', 'apple'], ['Bananas', 'banana'], ['Oranges', 'orange'],
+      ['Ducks', 'duck'], ['Ring towers', 'rings'], ['Drums', 'drum:*'], ['Blocks', 'block:*'], ['Trains', 'train:*'],
+      ['Balloons', 'balloon:*'], ['Cars', 'car:*'], ['Dice', 'dice'], ['Spinning tops', 'top:*'], ['Bunnies', 'bunny'],
+      ['Robots', 'robot:*'], ['Yo-yos', 'yoyo:*'], ['Buckets', 'bucket:*'],
     ],
   },
   {
     name: 'The bathroom', wall: '#CDEBE3', floor: '#9CC3D1',
     zones: [
-      ['Shampoo', 'shampoo:*'], ['Soap', 'soap:*'], ['Toothbrushes', 'toothbrush:*'], ['Toothpaste', 'toothpaste'], ['Towels', 'towel:*', 'roll:*'],
-      ['Ducks', 'duck'], ['Boats', 'boat:*'], ['Balls', 'ball:*'], ['Candles', 'candle:*'], ['Scissors', 'scissors:*'], ['Cups', 'cup:*'],
+      ['Ducks', 'duck'], ['Boats', 'boat:*'], ['Balls', 'ball:*'], ['Buckets', 'bucket:*'], ['Dinosaurs', 'dino:*'],
+      ['Stars', 'star:*'], ['Ring towers', 'rings'], ['Planes', 'plane:*'], ['Teddies', 'teddy'], ['Yo-yos', 'yoyo:*'],
+      ['Cars', 'car:*'], ['Balloons', 'balloon:*'],
     ],
   },
   {
     name: 'The study', wall: '#D8CDEB', floor: '#C99A78',
     zones: [
-      ['Notes', 'note:*'], ['Photos', 'photo'], ['Books', 'book:*'], ['Pencils', 'pencil:*'], ['Brushes', 'brush'], ['Rulers', 'ruler'],
-      ['Scissors', 'scissors:*'], ['Glasses', 'glasses:*'], ['Lamps', 'lamp:*'], ['Cups', 'cup:*'], ['Paper balls', 'paper'], ['Apple cores', 'core'],
+      ['Books', 'book:*'], ['Pencils', 'pencil:*'], ['Puzzle pieces', 'puzzle:*'], ['Dice', 'dice'], ['Rockets', 'rocket:*'],
+      ['Robots', 'robot:*'], ['Planes', 'plane:*'], ['Yo-yos', 'yoyo:*'], ['Spinning tops', 'top:*'], ['Trains', 'train:*'],
+      ['Dinosaurs', 'dino:*'], ['Blocks', 'block:*'],
     ],
   },
   {
     name: 'The playroom', wall: '#FBCFC2', floor: '#EBCB9C',
     zones: [
-      ['Balls', 'ball:*'], ['Cars', 'car:*'], ['Stars', 'star:*'], ['Blocks', 'block:*'], ['Teddies', 'teddy'], ['Ducks', 'duck'],
-      ['Boats', 'boat:*'], ['Books', 'book:*'], ['Pencils', 'pencil:*'], ['Caps', 'cap:*'],
+      ['Balls', 'ball:*'], ['Cars', 'car:*'], ['Stars', 'star:*'], ['Blocks', 'block:*'], ['Teddies', 'teddy'],
+      ['Ducks', 'duck'], ['Ring towers', 'rings'], ['Drums', 'drum:*'], ['Dolls', 'doll:*'], ['Trains', 'train:*'],
+      ['Rockets', 'rocket:*'], ['Dinosaurs', 'dino:*'], ['Puzzle pieces', 'puzzle:*'],
     ],
   },
   {
-    name: 'The garden shed', wall: '#C9D6B4', floor: '#CDAA84',
+    name: 'The toy shed', wall: '#C9D6B4', floor: '#CDAA84',
     zones: [
-      ['Hammers', 'hammer'], ['Saws', 'saw'], ['Wrenches', 'wrench'], ['Spades', 'spade'], ['Scissors', 'scissors:*'], ['Plants', 'plant'],
-      ['Cacti', 'cactus'], ['Sunflowers', 'flower'], ['Watering cans', 'can:*'], ['Carrots', 'carrot'], ['Pears', 'pear'], ['Apples', 'apple'],
+      ['Kites', 'kite:*'], ['Balls', 'ball:*'], ['Buckets', 'bucket:*'], ['Planes', 'plane:*'], ['Caps', 'cap:*'],
+      ['Boats', 'boat:*'], ['Balloons', 'balloon:*'], ['Spinning tops', 'top:*'], ['Cars', 'car:*'], ['Yo-yos', 'yoyo:*'],
+      ['Bunnies', 'bunny'], ['Robots', 'robot:*'], ['Dolls', 'doll:*'],
     ],
   },
 ];
