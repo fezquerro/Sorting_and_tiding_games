@@ -4,7 +4,7 @@
 export const GEMS = {
   r: '#E23E48', R: '#8E2247', o: '#FF8A1F', y: '#FFD23F', c: '#FFE9C2', s: '#FFB891',
   n: '#8A5638', g: '#3FB55C', G: '#1D6B4A', t: '#45D3DA', T: '#16808F', b: '#2F6FED',
-  K: '#22285A', v: '#7D3FD1', l: '#C9B6F2', p: '#FF8CC0', w: '#F8F6FF', e: '#9AA6BC',
+  K: '#565F9F', v: '#7D3FD1', l: '#C9B6F2', p: '#FF8CC0', w: '#F8F6FF', e: '#9AA6BC',
 };
 
 const E = (x, y, rx, ry = rx) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0z`;

@@ -173,8 +173,8 @@ function cutRound(g, x, y, r, hex) {
 }
 /** A misplaced gem: round and raised, with the colour the space needs showing at the corners. */
 function looseGem(g, s, hex) {
-  g.fillStyle = darker(hex, 0.62); g.beginPath(); g.arc(s / 2, s * 0.53, s * 0.47, 0, 7); g.fill();
-  cutRound(g, s / 2, s * 0.47, s * 0.43, hex);
+  g.fillStyle = darker(hex, 0.5); g.beginPath(); g.arc(s / 2, s * 0.53, s * 0.43, 0, 7); g.fill();
+  cutRound(g, s / 2, s * 0.48, s * 0.41, hex);
 }
 const sprites = new Map();
 /** Gems are drawn once for each colour and size, then copied. */
@@ -189,15 +189,15 @@ function sprite(draw, hex, s) {
   }
   return sprites.get(id);
 }
-const drawSet = (g, x, y, s, hex) => g.drawImage(sprite(cutSquare, hex, s), x, y);
+const drawSet = (g, x, y, w, h, hex) => g.drawImage(sprite(cutSquare, hex, Math.max(w, h)), x, y, w, h);
 /** The board under the gems has exactly the colour of the gem that belongs there. */
-function drawLoose(g, x, y, s, hex, need) {
-  g.fillStyle = need; g.fillRect(x, y, s, s);
-  g.drawImage(sprite(looseGem, hex, s), x, y);
+function drawLoose(g, x, y, w, h, hex, need) {
+  g.fillStyle = need; g.fillRect(x, y, w, h);
+  g.drawImage(sprite(looseGem, hex, Math.max(w, h)), x, y, w, h);
 }
-function drawGap(g, x, y, s, need) {
-  g.fillStyle = need; g.fillRect(x, y, s, s);
-  g.fillStyle = darker(need, 0.1); g.beginPath(); g.arc(x + s / 2, y + s / 2, s * 0.3, 0, 7); g.fill();
+function drawGap(g, x, y, w, h, need) {
+  g.fillStyle = need; g.fillRect(x, y, w, h);
+  g.fillStyle = darker(need, 0.1); g.beginPath(); g.arc(x + w / 2, y + h / 2, w * 0.3, 0, 7); g.fill();
 }
 /** A cut gem for the loop, with a side so that stacks have height. */
 function bigGem(hex, px) {
@@ -215,7 +215,7 @@ function pictureUrl(index, size, cell = 1) {
   const g = c.getContext('2d');
   makePicture(index, size).forEach((k, i) => {
     const x = (i % size) * cell, y = Math.floor(i / size) * cell;
-    if (cell > 4) drawSet(g, x, y, cell, GEMS[k]); else { g.fillStyle = GEMS[k]; g.fillRect(x, y, cell, cell); }
+    if (cell > 4) drawSet(g, x, y, cell, cell, GEMS[k]); else { g.fillStyle = GEMS[k]; g.fillRect(x, y, cell, cell); }
   });
   return c.toDataURL();
 }
@@ -262,7 +262,8 @@ export default {
     const g = canvas.getContext('2d');
     const pic = document.createElement('canvas');
     const pg = pic.getContext('2d');
-    let dpr = 1, W = 0, H = 0, cell = 8, px = 8, ox = 0, oy = 0, loop = null, big = {}, bigSize = 26;
+    let seen = 0;   // the pixel density that everything was drawn for: it changes when the browser zooms
+    let dpr = 1, W = 0, H = 0, cell = 8, edge = [], ox = 0, oy = 0, loop = null, big = {}, bigSize = 26;
 
     const [wand, more] = ctx.setTools([
       { icon: 'wand', label: 'Wand 1', onTap: useWand },
@@ -293,36 +294,40 @@ export default {
     const slotAt = s => onLoop(offset + s / slots.length);
 
     function paint(i) {
-      const x = (i % size) * px, y = Math.floor(i / size) * px;
+      const cx = i % size, cy = Math.floor(i / size), x = edge[cx], y = edge[cy], w = edge[cx + 1] - x, h = edge[cy + 1] - y;
       const need = GEMS[target[i]], k = board.now[i];
-      if (k === null) drawGap(pg, x, y, px, need);
-      else if (k === target[i]) drawSet(pg, x, y, px, GEMS[k]);
-      else drawLoose(pg, x, y, px, GEMS[k], need);
+      if (k === null) drawGap(pg, x, y, w, h, need);
+      else if (k === target[i]) drawSet(pg, x, y, w, h, GEMS[k]);
+      else drawLoose(pg, x, y, w, h, GEMS[k], need);
     }
     function resize() {
-      W = canvas.clientWidth; H = canvas.clientHeight;
+      ({ width: W, height: H } = canvas.getBoundingClientRect());
+      seen = window.devicePixelRatio;
       if (!W || !H) return;
       dpr = Math.min(window.devicePixelRatio || 1, 3);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       const beside = W > H * 1.25;
       const loopW = Math.min(beside ? H - 12 : W - 20, 440), loopH = beside ? 112 : Math.max(84, Math.min(112, H * 0.26));
       const side = beside ? Math.min(H - 8, W - 154) : Math.min(W - 12, H - loopH - 36);
-      px = Math.max(3, Math.floor(side * dpr / size));
-      cell = px / dpr;
-      const real = cell * size;
+      // the board fills its space exactly: the gems have whole pixels, so some are one pixel wider than others
+      const wide = Math.max(3 * size, Math.floor(side * dpr));
+      edge = Array.from({ length: size + 1 }, (_, n) => Math.round(n * wide / size));
+      const real = wide / dpr;
+      cell = real / size;
       const spare = Math.max(0, H - real - loopH - 34);
-      if (beside) { ox = 4; oy = (H - real) / 2; } else { ox = (W - real) / 2; oy = 4 + spare / 3; }
+      if (beside) { ox = Math.max(4, (W - real - 34 - loopH) / 2); oy = (H - real) / 2; } else { ox = (W - real) / 2; oy = 4 + spare / 3; }
+      ox = Math.round(ox * dpr) / dpr; oy = Math.round(oy * dpr) / dpr;
       const r = loopH / 2 - 20;
       loop = {
         upright: beside,
-        x: beside ? (ox + real + 34 + W) / 2 : W / 2,
+        x: beside ? ox + real + 34 + loopH / 2 : W / 2,
         y: beside ? H / 2 : oy + real + 30 + loopH / 2 + spare / 3,
         half: loopW / 2 - r - 20, r,
       };
       bigSize = Math.min(28, r * 0.9, (4 * loop.half + 2 * Math.PI * r) / slots.length * 0.84);
       big = {};
       new Set(target).forEach(k => { big[k] = bigGem(GEMS[k], Math.ceil(bigSize * dpr)); });
-      pic.width = pic.height = px * size;
+      pic.width = pic.height = wide;
       target.forEach((_, i) => paint(i));
     }
 
@@ -448,7 +453,10 @@ export default {
       const side = cell * size;
       g.fillStyle = '#6C63B5'; g.fillRect(ox - 2, oy - 2, side + 4, side + 4);
       if (peek > 0) {
-        target.forEach((k, i) => g.drawImage(sprite(cutSquare, GEMS[k], px), ox + (i % size) * cell, oy + Math.floor(i / size) * cell, cell, cell));
+        target.forEach((k, i) => {
+          const cx = i % size, cy = Math.floor(i / size);
+          drawSet(g, ox + edge[cx] / dpr, oy + edge[cy] / dpr, (edge[cx + 1] - edge[cx]) / dpr, (edge[cy + 1] - edge[cy]) / dpr, GEMS[k]);
+        });
       } else g.drawImage(pic, ox, oy, side, side);
       g.fillStyle = '#FFFFFF';
       for (const { i, t } of twinkles) { const c = center(i); star(g, c.x, c.y, Math.sin(t * Math.PI) * Math.max(7, cell)); }
@@ -504,6 +512,7 @@ export default {
     const tick = time => {
       const dt = Math.min(0.05, Math.max(0, time - last) / 1000);
       last = time;
+      if (window.devicePixelRatio !== seen) resize();
       step(dt);
       draw();
       if ((wait += dt) > 0.5) { wait = 0; checkJam(); }

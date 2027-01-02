@@ -20,7 +20,7 @@ export const store = {
   },
 };
 
-export const settings = Object.assign({ sound: true, buzz: true, symbols: false }, store.get('settings', {}));
+export const settings = Object.assign({ sound: true, buzz: true }, store.get('settings', {}));
 export const saveSettings = () => store.set('settings', settings);
 
 // ---------- randomness (same level number = same layout) ----------
@@ -50,16 +50,18 @@ export const levelRand = (id, level) => makeRand(level * 7919 + [...id].reduce((
 
 // ---------- palette ----------
 export const COLORS = [
-  { name: 'red', hex: '#E23E48', mark: '●' },
-  { name: 'yellow', hex: '#FFD23F', mark: '▲' },
-  { name: 'blue', hex: '#2F6FED', mark: '■' },
-  { name: 'green', hex: '#35A852', mark: '◆' },
-  { name: 'pink', hex: '#FF8CC0', mark: '★' },
-  { name: 'violet', hex: '#7D3FD1', mark: '✚' },
-  { name: 'orange', hex: '#FF8A1F', mark: '✕' },
-  { name: 'aqua', hex: '#3FD0D4', mark: '▼' },
-  { name: 'brown', hex: '#8A5638', mark: '○' },
-  { name: 'silver', hex: '#C3CCD6', mark: '☰' },
+  { name: 'red', hex: '#E23E48' },
+  { name: 'yellow', hex: '#FFD23F' },
+  { name: 'blue', hex: '#2F6FED' },
+  { name: 'green', hex: '#35A852' },
+  { name: 'pink', hex: '#FF8CC0' },
+  { name: 'violet', hex: '#7D3FD1' },
+  { name: 'orange', hex: '#FF8A1F' },
+  { name: 'aqua', hex: '#3FD0D4' },
+  { name: 'brown', hex: '#8A5638' },
+  { name: 'grey', hex: '#96A1B0' },
+  { name: 'lime', hex: '#BCE54A' },
+  { name: 'navy', hex: '#2B2F73' },
 ];
 
 const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));

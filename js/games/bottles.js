@@ -1,7 +1,16 @@
 // Bottles: pour until every bottle holds a single colour.
-import { COLORS, settings, sfx, el, replay } from '../core.js';
+import { COLORS, sfx, el, replay } from '../core.js';
 
-const SIZE = 4;
+const SIZE = 5;   // layers in a bottle; every level is equally hard
+const LUCK = 1;   // most of 60 careless games that may be won
+
+/** The tutorial: how many colours there are. */
+const LESSONS = [
+  { colors: 3, text: 'Tap a bottle, then tap where to pour. A colour goes onto the same colour, or into an empty bottle.' },
+  { colors: 5, text: 'Five layers of one colour close a bottle. Keep an empty bottle free for as long as you can.' },
+  { colors: 7, text: 'Plan a few pours ahead. Stuck? Undo takes pours back, and you can add one extra bottle.' },
+];
+const TALL = 3.8; // height of a bottle for its width, also in the styles
 const top = t => t[t.length - 1];
 const run = t => { let n = 0; while (n < t.length && t[t.length - 1 - n] === top(t)) n++; return n; };
 const uniform = t => t.length > 0 && run(t) === t.length;
@@ -9,6 +18,26 @@ const full = t => t.length === SIZE && uniform(t);
 const canPour = (a, b) => a.length > 0 && b.length < SIZE && (!b.length || top(a) === top(b));
 const isDone = ts => ts.every(t => !t.length || full(t));
 
+/** Every useful pour from here, as [from, to]. */
+function pours(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    if (!s[i].length || full(s[i])) continue;
+    let usedEmpty = false;
+    for (let j = 0; j < s.length; j++) {
+      if (i === j || !canPour(s[i], s[j])) continue;
+      if (!s[j].length) { if (usedEmpty || uniform(s[i])) continue; usedEmpty = true; }
+      out.push([i, j]);
+    }
+  }
+  return out;
+}
+function poured(s, [i, j]) {
+  const n = Math.min(run(s[i]), SIZE - s[j].length), next = s.slice();
+  next[i] = s[i].slice(0, s[i].length - n);
+  next[j] = s[j].concat(Array(n).fill(top(s[i])));
+  return next;
+}
 /** Depth-first search that proves a deal can be finished without extra help. */
 export function solvable(start, limit = 12000) {
   const seen = new Set();
@@ -16,37 +45,48 @@ export function solvable(start, limit = 12000) {
   for (let n = 0; stack.length && n < limit; n++) {
     const s = stack.pop();
     if (isDone(s)) return true;
-    const key = s.map(t => t.join('')).sort().join('|');
+    const key = s.map(t => t.join()).sort().join('|');
     if (seen.has(key)) continue;
     seen.add(key);
-    for (let i = 0; i < s.length; i++) {
-      if (!s[i].length || full(s[i])) continue;
-      let usedEmpty = false;
-      for (let j = 0; j < s.length; j++) {
-        if (i === j || !canPour(s[i], s[j])) continue;
-        if (!s[j].length) { if (usedEmpty || uniform(s[i])) continue; usedEmpty = true; }
-        const n2 = Math.min(run(s[i]), SIZE - s[j].length);
-        const next = s.slice();
-        next[i] = s[i].slice(0, s[i].length - n2);
-        next[j] = s[j].concat(Array(n2).fill(top(s[i])));
-        stack.push(next);
-      }
-    }
+    // what comes last is tried first: pours onto the same colour
+    const ways = pours(s), empty = ([, j]) => !s[j].length;
+    for (const way of [...ways.filter(empty), ...ways.filter(w => !empty(w))]) stack.push(poured(s, way));
   }
   return false;
 }
+/** How many of some careless games are won: pouring without a plan, onto the same colour when possible. */
+export function luck(start, rand, games = 60) {
+  let won = 0;
+  for (let g = 0; g < games; g++) {
+    for (let s = start, n = 0; n < 400; n++) {
+      if (isDone(s)) { won++; break; }
+      const ways = pours(s);
+      if (!ways.length) break;
+      const same = ways.filter(([, j]) => s[j].length);
+      s = poured(s, rand.pick(same.length && rand() < 0.9 ? same : ways));
+    }
+  }
+  return won;
+}
 
-export function deal(level, rand) {
-  const n = Math.min(COLORS.length, 3 + Math.floor(level / 2.5));
+const deals = new Map();
+/** The bottles of a level: every one has all colours, can be solved, and is hardly ever won by luck. */
+export function deal(level, rand, lesson = null) {
+  const key = lesson ? `lesson ${level}` : level;
+  if (!deals.has(key)) deals.set(key, makeDeal(rand, lesson));
+  return deals.get(key).map(t => t.slice());
+}
+function makeDeal(rand, lesson) {
+  const n = lesson?.colors ?? COLORS.length;
   const colors = rand.shuffle(COLORS.map((_, i) => i)).slice(0, n);
   for (let tries = 0; tries < 60; tries++) {
     const pool = rand.shuffle(colors.flatMap(c => Array(SIZE).fill(c)));
     const tubes = Array.from({ length: n }, (_, i) => pool.slice(i * SIZE, i * SIZE + SIZE));
     tubes.push([], []);
-    if (!tubes.some(full) && solvable(tubes)) return tubes;
+    if (!tubes.some(full) && solvable(tubes) && (lesson || luck(tubes, rand) <= LUCK)) return tubes;
   }
   // Not expected, but never hand out a broken level: this one needs a few plain pours.
-  const tubes = colors.map((c, i) => [c, c, colors[(i + 1) % n], colors[(i + 1) % n]]);
+  const tubes = colors.map((c, i) => Array.from({ length: SIZE }, (_, k) => (k < 2 ? c : colors[(i + 1) % n])));
   return [...tubes, [], []];
 }
 
@@ -54,6 +94,7 @@ export default {
   id: 'bottles',
   title: 'Bottles',
   how: 'Tap a bottle, then tap where to pour. Only matching colours mix.',
+  lessons: LESSONS,
   cheer: () => 'Every colour in its bottle',
 
   admin: {
@@ -69,7 +110,7 @@ export default {
   },
 
   create(ctx) {
-    const tubes = deal(ctx.level, ctx.rand);
+    const tubes = deal(ctx.level, ctx.rand, ctx.lesson);
     const history = [];
     const busy = new Set();
     let picked = -1, extra = 1;
@@ -77,7 +118,7 @@ export default {
     const rack = el('<div class="rack"></div>');
     ctx.host.append(rack);
     const nodes = [];
-    const layer = c => `<i data-c="${c}" style="background:${COLORS[c].hex}">${settings.symbols ? COLORS[c].mark : ''}</i>`;
+    const layer = c => `<i data-c="${c}" style="background:${COLORS[c].hex}"></i>`;
 
     function describe(i) {
       const t = tubes[i];
@@ -102,7 +143,7 @@ export default {
       let best = 0, gap = 12;
       for (let rows = 1; rows <= 4; rows++) {
         const per = Math.ceil(n / rows);
-        const bw = Math.min((w - 28) / per - 14, (h - 30 - rows * 30) / rows / 3.3, 64);
+        const bw = Math.min((w - 28) / per - 14, (h - 30 - rows * 30) / rows / TALL, 64);
         if (bw > best) { best = bw; gap = Math.min(34, (w - 28 - per * bw) / per); }
       }
       rack.style.setProperty('--w', `${Math.floor(best)}px`);

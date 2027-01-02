@@ -3,14 +3,18 @@
 // The room is bigger than the screen: drag to look around. The boxes and the tray stay where they are.
 import { sfx, replay, levelRand, darker as dk, lighter as lt } from '../core.js';
 import { drawItem, itemName } from '../art.js';
-import { ROOMS } from './rooms.js';
+import { ROOMS, TOYS } from './rooms.js';
 import { scene, spots } from './scenes.js';
 import { shade } from '../things.js';
 
 const OPEN = 2;    // categories that are open at once
 const SPARE = 3;   // spaces for things that have to wait
 const ZOOM = 1.3;  // size of things on the floor
-const MOST = 96;   // things in a room, when the screen is big enough; every level is equally hard
+const MOST = 240;  // things in a room, when the screen is big enough; every level is equally hard
+const EACH = 8;    // things in a category, on average: fewer makes more categories
+const ASK = [3, 6];   // fewest and most things that a box asks for. A category with more things comes back later
+const TIMES = 3;   // how often a category can come up in a level
+const LAYERS = 3;  // how many layers of things lie on top of each other
 const RISK = 0.85; // how often a careless player should get stuck, from 0 to 1
 const PILE = 0, WAIT = 1, HOME = 2;   // where a thing is
 
@@ -25,10 +29,11 @@ const LESSON_ROOM = 5;   // the level that is in the playroom
 
 // ---------- rules, without any drawing ----------
 const masks = new Map();
-const maskKey = (x, y) => Math.round(x / 2) * 200 + Math.round(y / 2);
+const maskKey = (x, y) => (Math.round(x / 2) + 40) * 80 + Math.round(y / 2) + 40;
 /** Which points of a 52 x 52 square the drawing covers, in steps of 2. */
 function maskOf(id) {
-  if (masks.has(id)) return masks.get(id);
+  const kind = id.split(':')[0];   // the colour makes no difference
+  if (masks.has(kind)) return masks.get(kind);
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-200px;top:0;visibility:hidden';
   box.innerHTML = `<svg width="100" height="100">${drawItem(id)}</svg>`;
@@ -48,13 +53,13 @@ function maskOf(id) {
     if (style.stroke !== 'none') pen.stroke(shape);
   }
   const { data } = pen.getImageData(0, 0, 53, 53);
-  const points = [], hit = new Set();
+  const points = [], hit = new Uint8Array(6400);
   for (let y = -26; y <= 26; y += 2) for (let x = -26; x <= 26; x += 2) {
-    if (data[((y + 26) * 53 + x + 26) * 4 + 3] > 100) { points.push([x, y]); hit.add(maskKey(x, y)); }
+    if (data[((y + 26) * 53 + x + 26) * 4 + 3] > 100) { points.push([x, y]); hit[maskKey(x, y)] = 1; }
   }
   box.remove();
   const mask = { points, hit };
-  masks.set(id, mask);
+  masks.set(kind, mask);
   return mask;
 }
 /** True when the two drawings really overlap, not just their boxes. */
@@ -68,47 +73,124 @@ function touching(a, b) {
   const other = maskOf(b.id).hit;
   let n = 0;
   for (const [x, y] of maskOf(a.id).points) {
-    if (other.has(maskKey(x * c - y * s + mx, x * s + y * c + my)) && ++n > 5) return true;
+    if (other[maskKey(x * c - y * s + mx, x * s + y * c + my)] && ++n > 5) return true;
   }
   return false;
 }
-/** `at` says where each thing is. Open categories and free things follow from that. */
+/** True when the drawing of a thing on the floor covers the point, give or take `slack` units. */
+function covered(t, x, y, slack = 0) {
+  const r = -t.tilt * Math.PI / 180, dx = (x - t.pileX) / ZOOM, dy = (y - t.pileY) / ZOOM;
+  if (Math.hypot(dx, dy) > 36) return false;
+  const px = dx * Math.cos(r) - dy * Math.sin(r), py = dx * Math.sin(r) + dy * Math.cos(r), { hit } = maskOf(t.id);
+  return [[0, 0], [slack, 0], [-slack, 0], [0, slack], [0, -slack]].some(([a, b]) => hit[maskKey(px + a, py + b)]);
+}
+
+// ---------- ready-made pictures: hundreds of detailed drawings would be slow on a phone ----------
+const PAD = 30;   // half the size of a picture, in units of the drawing
+const pictures = new Map(), outlines = new Map();
+/** Resolves to { lit, dark }: addresses of a picture of the thing and of its shadow-coloured outline. */
+function pictureOf(id, px) {
+  const key = `${id} ${px}`, shape = `${id.split(':')[0]} ${px}`;   // the outline is the same in every colour
+  if (!pictures.has(key)) {
+    const made = (async () => {
+      const art = drawItem(id);
+      const paints = [...new Set(art.match(/url\(#[^)]+\)/g) ?? [])].map(u => document.getElementById(u.slice(5, -1)).outerHTML).join('');
+      const img = new Image();
+      img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-PAD} ${-PAD} ${2 * PAD} ${2 * PAD}"><defs>${paints}</defs>${art}</svg>`)}`;
+      await img.decode();
+      const paint = dark => new Promise((done, fail) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = px;
+        const pen = canvas.getContext('2d');
+        pen.drawImage(img, 0, 0, px, px);
+        if (dark) {
+          pen.globalCompositeOperation = 'source-in';
+          pen.fillStyle = '#1B1440';
+          pen.fillRect(0, 0, px, px);
+        }
+        canvas.toBlob(b => (b ? done(URL.createObjectURL(b)) : fail(new Error('no picture'))));
+      });
+      if (!outlines.has(shape)) outlines.set(shape, paint(true));
+      const [lit, dark] = await Promise.all([paint(false), outlines.get(shape)]);
+      return { lit, dark };
+    })();
+    pictures.set(key, made);
+  }
+  return pictures.get(key);
+}
+
+/** `at` says where each thing is. Open boxes and free things follow from that. */
 export class Rules {
-  /** `order`: the categories in the order in which they come up. */
-  constructor(things, order) {
+  /** `boxes`: { z, size } in the order in which they come up: a category, and how many things the box asks for. */
+  constructor(things, boxes) {
     this.things = things;
-    this.order = order;
-    this.size = Array(order.length).fill(0);
-    things.forEach(t => this.size[t.z]++);
+    // `before`: how many things of this category went into earlier boxes
+    const asked = {};
+    this.boxes = boxes.map(({ z, size }) => {
+      const before = asked[z] ?? 0;
+      asked[z] = before + size;
+      return { z, size, before };
+    });
+    this.size = asked;   // things in each category
     // later things lie on top of earlier ones
-    this.above = things.map((t, n) => things.flatMap((u, m) => (m > n && touching(t, u) ? [m] : [])));
+    this.above = things.map(() => []);
+    this.below = things.map(() => []);
+    for (let n = 0; n < things.length; n++) for (let m = n + 1; m < things.length; m++) {
+      if (touching(things[n], things[m])) { this.above[n].push(m); this.below[m].push(n); }
+    }
   }
   start() { return this.things.map(() => PILE); }
-  done(at, z) { return this.things.reduce((n, t, i) => n + (t.z === z && at[i] === HOME ? 1 : 0), 0); }
-  /** The first two categories that are not finished. */
-  open(at) {
-    const left = this.size.slice();
-    for (let i = 0; i < at.length; i++) if (at[i] === HOME) left[this.things[i].z]--;
-    return this.order.filter(z => left[z]).slice(0, OPEN);
+  /** How many things of each category are tidied. */
+  tidied(at) {
+    const home = {};
+    for (let i = 0; i < at.length; i++) if (at[i] === HOME) home[this.things[i].z] = (home[this.things[i].z] ?? 0) + 1;
+    return home;
   }
+  /** How many things are in box b. */
+  done(at, b) { return this.filled(b, this.tidied(at)); }
+  filled(b, home) { const { z, size, before } = this.boxes[b]; return Math.max(0, Math.min(size, (home[z] ?? 0) - before)); }
+  /** The first two boxes that are not full. They are never of the same category. */
+  open(at, home = this.tidied(at)) {
+    const on = [];
+    for (let b = 0; b < this.boxes.length && on.length < OPEN; b++) {
+      if (this.filled(b, home) < this.boxes[b].size && !on.some(o => this.boxes[o].z === this.boxes[b].z)) on.push(b);
+    }
+    return on;
+  }
+  /** The categories that are open. */
+  wanted(at, home) { return this.open(at, home).map(b => this.boxes[b].z); }
   covers(at, n) { return this.above[n].filter(m => at[m] === PILE); }
   free(at, n) { return at[n] === WAIT || (at[n] === PILE && this.above[n].every(m => at[m] !== PILE)); }
   waiting(at) { return at.filter(v => v === WAIT).length; }
-  /** Things for an open category go home at once: that never hurts. Returns the moves made. */
-  settle(at) {
-    const moves = [];
-    for (let again = true; again;) {
-      again = false;
-      const on = this.open(at);
+  /**
+   * Puts things into the open boxes for as long as it can, and returns the moves made. When a box needs only some of the
+   * things, those from the tray go first and then those with most below them. That is a good choice, but not always the best:
+   * with `sure` it only fills boxes that take all that is left of their category, which never hurts.
+   */
+  settle(at, sure = false) {
+    const moves = [], home = this.tidied(at), lids = at.map(() => 0);   // lids: things lying on top
+    at.forEach((v, n) => { if (v === PILE) for (const m of this.below[n]) lids[m]++; });
+    for (;;) {
+      const on = this.open(at, home).filter(b => !sure || this.boxes[b].before + this.boxes[b].size === this.size[this.boxes[b].z]).map(b => this.boxes[b].z);
+      if (!on.length) return moves;
+      let best = -1, most = -1;
       for (let n = 0; n < at.length; n++) {
-        if (on.includes(this.things[n].z) && at[n] !== HOME && this.free(at, n)) { at[n] = HOME; moves.push([n, HOME]); again = true; }
+        if (at[n] === HOME || !on.includes(this.things[n].z) || (at[n] === PILE && lids[n])) continue;
+        const use = at[n] === WAIT ? 999 : this.use(at, n);
+        if (use > most) { most = use; best = n; }
       }
+      if (best < 0) return moves;
+      if (at[best] === PILE) for (const m of this.below[best]) lids[m]--;
+      at[best] = HOME;
+      home[this.things[best].z] = (home[this.things[best].z] ?? 0) + 1;
+      moves.push([best, HOME]);
     }
-    return moves;
   }
+  /** How many things lie below. */
+  use(at, n) { return this.below[n].reduce((sum, m) => sum + (at[m] === PILE ? 1 : 0), 0); }
   /** Every move from here. */
   choices(at) {
-    const on = this.open(at), room = this.waiting(at) < SPARE, out = [];
+    const on = this.wanted(at), room = this.waiting(at) < SPARE, out = [];
     this.things.forEach((t, n) => {
       if (at[n] === HOME || !this.free(at, n)) return;
       if (on.includes(t.z)) out.push([n, HOME]);
@@ -116,16 +198,20 @@ export class Rules {
     });
     return out;
   }
-  /** Moves that finish the room from here, or null when none are found. */
-  solve(from, limit = 2500) {
+  /** Moves that finish the room from here, or null when none are found. `limit` is how many positions it may look at. */
+  solve(from, limit = 2500) { return this.search(from, limit, false) ?? (limit > 100 ? this.search(from, limit, true) : null); }
+  /** With `sure` it also tries which things to put into a box. */
+  search(from, limit, sure) {
     const seen = new Set();
     const go = before => {
-      const at = before.slice(), moves = this.settle(at);
+      const at = before.slice(), moves = this.settle(at, sure);
       if (at.every(v => v === HOME)) return moves;
       const key = at.join('');
       if (seen.has(key) || seen.size > limit) return null;
       seen.add(key);
-      for (const [n, to] of this.choices(at)) {
+      const options = this.choices(at);
+      if (sure) options.sort((p, q) => q[1] - p[1] || this.use(at, q[0]) - this.use(at, p[0]));   // boxes first
+      for (const [n, to] of options) {
         const next = at.slice();
         next[n] = to;
         const rest = go(next);
@@ -157,14 +243,36 @@ const TINTS = ['red', 'blue', 'yellow', 'green', 'orange', 'violet', 'pink', 'aq
 /** The categories of a level and the things in them. */
 function stock(level, most = MOST, lesson = null) {
   const rand = levelRand(lesson ? 'rooms-learn' : 'rooms-stock', level);
-  const all = rand.shuffle(roomFor(lesson ? LESSON_ROOM : level).zones.slice());
-  const count = lesson ? lesson.zones : Math.min(all.length, 12);
-  const total = lesson ? count * lesson.each : Math.min(most, count * TINTS.length);
+  const own = rand.shuffle(roomFor(lesson ? LESSON_ROOM : level).zones.slice());
+  const count = lesson ? lesson.zones : Math.min(TOYS.length, Math.round(most / EACH));
+  // the categories of this room, and others to get enough of them
+  const all = lesson ? own : rand.shuffle([...own, ...rand.shuffle(TOYS.filter(([name]) => !own.some(z => z[0] === name)))].slice(0, count));
+  // how many things each box asks for: one box for every category, and more for some until there are enough things
+  const parts = Array.from({ length: count }, () => [lesson ? lesson.each : rand.int(...ASK)]);
+  let left = lesson ? 0 : most - parts.flat().reduce((sum, size) => sum + size, 0);
+  while (left >= ASK[0]) {
+    const size = Math.min(left, rand.int(...ASK)), some = parts.filter(list => list.length < TIMES);
+    if (!some.length) break;
+    some[rand.int(0, some.length - 1)].push(size);
+    left -= size;
+  }
   const zones = all.slice(0, count).map(([name, ...kinds], z) => {
     const tints = rand.shuffle(TINTS);
-    return { name, items: Array.from({ length: Math.floor((total + z) / count) }, (_, i) => kinds[i % kinds.length].replace('*', tints[i])) };
+    return { name, parts: parts[z], items: Array.from({ length: parts[z].reduce((sum, size) => sum + size, 0) }, (_, i) => kinds[i % kinds.length].replace('*', tints[i % tints.length])) };
   });
   return { zones, things: zones.flatMap((zone, z) => zone.items.map(id => ({ id, z }))) };
+}
+
+/** The boxes of a level in the order in which they come up: the same category does not come back at once, and the next box asks for another number. */
+function queue(zones, rand) {
+  const boxes = rand.shuffle(zones.flatMap(({ parts }, z) => parts.map(size => ({ z, size }))));
+  boxes.forEach((_, i) => {
+    const last = boxes.slice(Math.max(0, i - 4), i).map(b => b.z);
+    const fits = (b, n) => n >= i && !last.includes(b.z), other = boxes.findIndex((b, n) => fits(b, n) && b.size !== boxes[i - 1]?.size);
+    const j = other < 0 ? boxes.findIndex(fits) : other;
+    if (j > i) [boxes[i], boxes[j]] = [boxes[j], boxes[i]];
+  });
+  return boxes;
 }
 
 /** Where everything goes on a screen of w by h pixels, in drawing units. `top` is where the header ends. */
@@ -208,14 +316,16 @@ export function makePile(level, area = PHONE, lesson = null) {
   // small screens get fewer things, so that they do not end up in one heap
   let room = 0;
   for (let x = 30; x < area.W - 28; x += 10) room += 10 * Math.max(0, area.H - 34 - floorTop(area, x));
-  const most = Math.max(42, Math.min(MOST, Math.floor(room / 2900)));
-  let best = null, heap = lesson ? lesson.heap ?? 0 : 0.45, mix = lesson ? 0.2 : 0.9;   // share of things thrown onto others, and how mixed up they are
+  const most = Math.max(120, Math.min(MOST, Math.floor(room / 1400)));
+  let best = null, heap = lesson?.heap ?? 0, mix = lesson ? 0.2 : 0.5;   // share of things thrown onto others, and how mixed up they are
   for (let go = 0; go < 40; go++) {
     const { zones, things } = stock(level, most, lesson);
-    // things of early categories lie mostly on top; the more that is mixed up, the harder it gets
-    const order = rand.shuffle(zones.map((_, z) => z)), mess = zones.length * mix;
-    things.forEach(t => { t.key = rand() * mess - order.indexOf(t.z); });
+    // things for early boxes lie mostly on top; the more that is mixed up, the harder it gets
+    const boxes = queue(zones, rand), mess = boxes.length * mix;
+    const turns = zones.map((_, z) => boxes.flatMap((b, i) => (b.z === z ? Array(b.size).fill(i) : [])));
+    things.forEach(t => { t.key = rand() * mess - turns[t.z].pop(); });
     things.sort((p, q) => p.key - q.key);
+    const layer = Math.ceil(things.length / (lesson ? 1 : LAYERS));
     things.forEach((t, n) => {
       t.tilt = rand.int(-32, 32);
       if (n < ledges.length) { [t.x, t.y] = ledges[n]; t.tilt = rand.int(-10, 10); return; }
@@ -225,23 +335,24 @@ export function makePile(level, area = PHONE, lesson = null) {
         const x = Math.round(u.x + Math.cos(turn) * off), y = Math.round(u.y + Math.sin(turn) * off);
         if (x >= x0 && x <= x1 && y <= y1 && y >= floorTop(area, x)) { t.x = x; t.y = y; return; }
       }
-      // of a few random places take the emptiest, so that the whole floor is used
+      // of a few random places take the emptiest in this layer, so that every layer covers the whole floor
+      const mates = things.slice(n - n % layer, n);
       let far = -1;
       for (let i = 0; i < 4;) {
         const x = rand.int(x0, x1), y = rand.int(area.ui + 36, y1);
         if (y < floorTop(area, x)) continue;
         i++;
-        const near = Math.min(999, ...things.slice(0, n).map(u => Math.hypot(u.x - x, u.y - y)));
+        const near = Math.min(999, ...mates.map(u => Math.hypot(u.x - x, u.y - y)));
         if (near > far) { far = near; t.x = x; t.y = y; }
       }
     });
-    const rules = new Rules(things, order);
-    const fine = rules.solve(rules.start(), 200), risk = fine ? rules.risk(rand) : 1, off = Math.abs(risk - want);
+    const rules = new Rules(things, boxes);
+    const fine = rules.solve(rules.start(), 60), risk = fine ? rules.risk(rand) : 1, off = Math.abs(risk - want);
     // the next try is looser when this one was too hard, and the other way round
-    if (risk > want) { heap = Math.max(0, heap - 0.05); mix = Math.max(0.15, mix * 0.94); } else { heap = Math.min(0.8, heap + 0.05); mix = Math.min(1.2, mix * 1.06); }
+    if (risk > want) { heap = Math.max(0, heap - 0.05); mix = Math.max(0.15, mix * (fine ? 0.94 : 0.8)); } else { if (lesson) heap = Math.min(0.8, heap + 0.05); mix = Math.min(1.2, mix * 1.06); }
     if (!fine) continue;
     if (!best || off < best.off) best = { zones, things, rules, risk, off };
-    if (off < 0.1 || (go > 14 && off < 0.25)) break;
+    if (off < (lesson ? 0.1 : 0.16) || (go > 14 && off < 0.25)) break;
   }
   piles.set(key, best);
   return best;
@@ -279,10 +390,7 @@ export default {
 
   admin: {
     label(level) { const { zones, things } = makePile(level) ?? stock(level); return `${roomFor(level).name}, ${things.length} things in ${zones.length} categories`; },
-    thumb(level) {
-      const pile = makePile(level), { W, H, ui } = PHONE;
-      return `<svg viewBox="0 ${ui} ${W} ${H - ui}"><rect width="${W}" height="${H}" fill="${roomFor(level).floor}"/>${(pile?.things ?? []).map(t => `<g transform="translate(${t.x} ${t.y}) rotate(${t.tilt}) scale(${ZOOM})">${drawItem(t.id)}</g>`).join('')}</svg>`;
-    },
+    thumb: level => `<svg viewBox="100 120 440 440">${scene(roomFor(level), PHONE.W / 2, corner(PHONE))}</svg>`,
     check: level => (makePile(level) ? '' : 'has no pile that can be tidied'),
   },
 
@@ -298,15 +406,15 @@ export default {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let at = rules.start();
     let space = things.map(() => null);          // which tray space a waiting thing has
-    let signs = rules.open(at);                  // the category on each box, null when none are left
+    let signs = rules.open(at);                  // which of rules.boxes is on each place, null when none are left
+    const boardOf = t => signs.findIndex(b => b !== null && rules.boxes[b].z === t.z);   // the place that takes this thing, or -1
     const drawn = [];                            // what each box shows now; a new one comes a moment later
     const past = [];                             // earlier { at, space, signs }, for Undo
     let over = false;
 
     ctx.host.innerHTML = `<div class="world"><svg class="backdrop" viewBox="0 0 ${RW} ${RH}" aria-hidden="true">${scene(room, RW / 2, corner(plan.area))}</svg>
     <svg class="room" viewBox="0 0 ${RW} ${RH}">
-      <defs><filter id="shade" x="-10%" y="-10%" width="120%" height="120%"><feComponentTransfer><feFuncR type="linear" slope=".72"/><feFuncG type="linear" slope=".7"/><feFuncB type="linear" slope=".78"/></feComponentTransfer></filter></defs>
-      <g data-layer="floor">${things.map(t => `<g class="thing" data-n="${t.n}"></g>`).join('')}</g>
+      <g data-layer="floor" class="wait">${things.map(t => `<g class="thing" data-n="${t.n}"></g>`).join('')}</g>
     </svg></div>
     <div class="veil" style="--wall:${room.wall}"></div>
     ${['left', 'right', 'up', 'down'].map(side => `<i class="more ${side}" aria-hidden="true"></i>`).join('')}
@@ -351,14 +459,15 @@ export default {
       look(cam.x, cam.y);
     }
     const halt = () => { cancelAnimationFrame(gliding); gliding = 0; };
-    function glideTo(x, y) {
+    function glideTo(x, y, then = () => {}) {
       halt();
-      if (calm) { look(x, y); return; }
+      if (calm) { look(x, y); then(); return; }
       const from = { ...cam }, began = performance.now();
       const step = now => {
         const p = Math.min(1, Math.max(0, (now - began) / 380)), q = 1 - (1 - p) ** 3;
         look(from.x + (x - from.x) * q, from.y + (y - from.y) * q);
         gliding = p < 1 ? requestAnimationFrame(step) : 0;
+        if (p === 1) then();
       };
       gliding = requestAnimationFrame(step);
     }
@@ -375,20 +484,21 @@ export default {
       };
       gliding = requestAnimationFrame(step);
     }
-    /** Brings a thing on the floor into view. Returns true when the room had to move. */
-    function reveal(t) {
+    /** Brings a thing on the floor into view, and then does `then`. */
+    function reveal(t, then = () => {}) {
       const x = t.pileX - cam.x, y = t.pileY - cam.y, top = plan.area.ui + 34, low = H - 50 - (RH - plan.area.H);
-      if (x > 40 && x < W - 40 && y > top && y < low) return false;
-      glideTo(t.pileX - W / 2, t.pileY - (top + low) / 2);
-      return true;
+      if (x > 40 && x < W - 40 && y > top && y < low) { then(); return; }
+      glideTo(t.pileX - W / 2, t.pileY - (top + low) / 2, then);
     }
 
     const place = (t, x, y) => { t.x = x; t.y = y; t.node.setAttribute('transform', `translate(${x} ${y})`); };
+    const ready = new Map();   // the ready-made pictures
     function draw(t) {
-      const lying = at[t.n] === PILE;
-      t.node.innerHTML = `<g>${lying ? '<ellipse class="hit" cx="2" cy="20" rx="25" ry="13" fill="#1B1440" opacity=".13"/>' : ''}<circle class="hit" r="30" fill="transparent"/><g transform="rotate(${lying ? t.tilt : 0}) scale(${lying ? ZOOM : .86 * k})">${drawItem(t.id)}</g></g>`;
+      const lying = at[t.n] === PILE, pic = lying && ready.get(t.id);
+      const image = (url, cls) => `<image class="${cls}" href="${url}" x="${-PAD}" y="${-PAD}" width="${2 * PAD}" height="${2 * PAD}"/>`;
+      t.node.innerHTML = `<g>${lying ? '<ellipse cx="2" cy="20" rx="25" ry="13" fill="#1B1440" opacity=".13"/>' : ''}<g transform="rotate(${lying ? t.tilt : 0}) scale(${lying ? ZOOM : .86 * k})">${pic ? image(pic.lit, 'lit') + image(pic.dark, 'dark') : drawItem(t.id)}</g></g>`;
     }
-    [...floor.children].forEach((node, n) => { things[n].node = node; draw(things[n]); place(things[n], things[n].x, things[n].y); });
+    [...floor.children].forEach((node, n) => { things[n].node = node; place(things[n], things[n].x, things[n].y); });
 
     const [undo, hint] = ctx.setTools([
       { icon: 'undo', label: 'Undo', onTap: goBack },
@@ -401,7 +511,7 @@ export default {
       const home = at[t.n] === HOME, was = t.node.parentNode === floor, is = at[t.n] === PILE, turn = is - was;
       const fromX = t.x + turn * cam.x, fromY = t.y + turn * cam.y;
       t.node.getAnimations({ subtree: true }).forEach(a => a.cancel());
-      t.node.removeAttribute('filter');
+      t.node.classList.remove('under');
       draw(t);
       if (at[t.n] === PILE) {
         // keep the order on the floor: later things stay on top
@@ -427,27 +537,26 @@ export default {
     }
 
     function showSign(i, drop) {
-      const z = signs[i];
-      drawn[i] = z;
-      boards[i].innerHTML = z === null ? '' : sign(zones[z], ACCENTS[rules.order.indexOf(z) % ACCENTS.length]);
-      if (drop && z !== null) boards[i].firstElementChild.classList.add('drop');
+      const b = signs[i];
+      drawn[i] = b;
+      boards[i].innerHTML = b === null ? '' : sign(zones[rules.boxes[b].z], ACCENTS[b % ACCENTS.length]);
+      if (drop && b !== null) boards[i].firstElementChild.classList.add('drop');
       count(i);
     }
     function count(i) {
-      const z = drawn[i];
-      if (z === null || z === undefined) return;
-      const n = rules.done(at, z), size = rules.size[z];
+      const b = drawn[i];
+      if (b === null || b === undefined) return;
+      const n = rules.done(at, b), { size } = rules.boxes[b];
       boards[i].querySelector('.bar').setAttribute('width', n ? Math.max(15, 80 * n / size) : 0);
       boards[i].querySelector('.count').textContent = `${n} of ${size}`;
       boards[i].classList.toggle('full', n === size);
     }
     function refresh(now) {
       things.forEach((t, n) => {
-        if (at[n] === PILE && rules.covers(at, n).length) t.node.setAttribute('filter', 'url(#shade)');
-        else t.node.removeAttribute('filter');
+        t.node.classList.toggle('under', at[n] === PILE && !rules.free(at, n));
       });
-      signs.forEach((z, i) => {
-        if (drawn[i] === z || over) { count(i); return; }
+      signs.forEach((b, i) => {
+        if (drawn[i] === b || over) { count(i); return; }
         if (now) { showSign(i, false); return; }
         count(i);   // first show the old sign as finished
         ctx.later(() => { if (drawn[i] !== signs[i]) showSign(i, true); }, 620);
@@ -456,22 +565,22 @@ export default {
       hint.set({ disabled: over });
     }
 
-    /** Puts a new category on every finished box. Returns true when something changed. */
+    /** Puts a new box in the place of every full one. Returns true when something changed. */
     function nextSigns() {
       let changed = false;
-      signs = signs.map(z => {
-        if (z === null || rules.done(at, z) < rules.size[z]) return z;
+      signs = signs.map(b => {
+        if (b === null || rules.done(at, b) < rules.boxes[b].size) return b;
         changed = true;
         return null;
       });
       if (!changed) return false;
-      const coming = rules.open(at).filter(z => !signs.includes(z));
-      signs = signs.map(z => z ?? coming.shift() ?? null);
+      const coming = rules.open(at).filter(b => !signs.includes(b));
+      signs = signs.map(b => b ?? coming.shift() ?? null);
       return true;
     }
     function move(t) {
       past.push({ at: at.slice(), space: space.slice(), signs: signs.slice() });
-      const board = signs.indexOf(t.z);
+      const board = boardOf(t);
       if (board < 0) {
         let gap = 0;
         while (space.includes(gap)) gap++;
@@ -484,17 +593,18 @@ export default {
       } else {
         at[t.n] = HOME;
         send(t, board);
-        sfx.good(rules.done(at, t.z));
+        sfx.good(rules.done(at, signs[board]));
         ctx.status(`${at.filter(v => v !== HOME).length} left to tidy`);
-        // a finished category makes room for the next one, and things on the tray may belong to it
+        // a full box makes room for the next one, and things on the tray may belong to it
         for (let wait = 700; nextSigns(); wait += 300) {
           sfx.done();
-          ctx.status(`${zones[t.z].name} finished`);
+          ctx.status(`${zones[t.z].name} finished${things.some(o => o.z === t.z && at[o.n] !== HOME) ? ' for now' : ''}`);
           for (const w of things) {
-            if (at[w.n] !== WAIT || !signs.includes(w.z)) continue;
+            const to = boardOf(w);
+            if (at[w.n] !== WAIT || to < 0 || rules.done(at, signs[to]) >= rules.boxes[signs[to]].size) continue;
             at[w.n] = HOME;
             space[w.n] = null;
-            send(w, signs.indexOf(w.z), wait);
+            send(w, to, wait);
           }
         }
       }
@@ -530,19 +640,22 @@ export default {
         undo.nudge();
         return;
       }
-      const t = things[moves[0][0]], board = signs.indexOf(t.z);
-      ctx.later(() => {
+      const t = things[moves[0][0]], board = boardOf(t);
+      const show = () => {
         replay(t.node, 'wiggle');
         replay(board < 0 ? tray : boards[board], 'on');
-      }, at[t.n] === PILE && reveal(t) ? 400 : 0);
+      };
+      if (at[t.n] === PILE) reveal(t, show); else show();
     }
 
     /** The thing whose drawing is under the finger, or else a near one that can be taken. */
-    function thingAt(x, y) {
-      const hits = document.elementsFromPoint(x, y).filter(q => ctx.host.contains(q) && q.closest('.thing'));
-      const owner = q => things[q.closest('.thing').dataset.n];
-      const shape = hits.find(q => !q.classList.contains('hit'));
-      return shape ? owner(shape) : hits.map(owner).find(t => rules.free(at, t.n));
+    function thingAt(clientX, clientY) {
+      const box = ctx.host.getBoundingClientRect();
+      const x = (clientX - box.left - view.x) / view.s, y = (clientY - box.top - view.y) / view.s;   // in units on the screen
+      const waits = things.find(t => at[t.n] === WAIT && Math.hypot(t.x - x, t.y - y) < 30 * k);
+      if (waits) return waits;
+      const lying = things.filter(t => at[t.n] === PILE && Math.hypot(t.pileX - cam.x - x, t.pileY - cam.y - y) < 50).reverse();   // the top one first
+      return lying.find(t => covered(t, x + cam.x, y + cam.y)) ?? lying.find(t => rules.free(at, t.n) && covered(t, x + cam.x, y + cam.y, 7));
     }
     function tap(x, y) {
       if (over) return;
@@ -556,10 +669,10 @@ export default {
         sfx.bad();
         on.forEach(m => replay(things[m].node, 'wiggle'));
         ctx.status(`Something is on top of the ${itemName(t.id)}.`);
-      } else if (!signs.includes(t.z) && rules.waiting(at) >= SPARE) {
+      } else if (boardOf(t) < 0 && rules.waiting(at) >= SPARE) {
         sfx.bad();
         replay(t.node, 'wiggle');
-        ctx.status(`The tray is full. Look for ${signs.filter(z => z !== null).map(z => zones[z].name).join(' or ')}.`);
+        ctx.status(`The tray is full. Look for ${signs.filter(b => b !== null).map(b => zones[rules.boxes[b].z].name).join(' or ')}.`);
       } else move(t);
     }
 
@@ -607,6 +720,22 @@ export default {
     sizes.observe(ctx.host);
     fit();
     refresh(true);
+    // show the floor when its pictures are ready, all at once. On a slow phone the last ones come later: until then, and
+    // when the browser cannot make them, the drawings are used
+    let gone = false;
+    const px = Math.ceil(2 * PAD * ZOOM * view.s * Math.min(3, window.devicePixelRatio || 1));
+    const pictured = new Set();
+    const show = () => {
+      if (gone) return;
+      things.forEach(t => {
+        if (at[t.n] !== PILE || pictured.has(t) || (!ready.has(t.id) && t.node.innerHTML)) return;
+        draw(t);
+        if (ready.has(t.id)) pictured.add(t);
+      });
+      floor.classList.remove('wait');
+    };
+    Promise.all([...new Set(things.map(t => t.id))].map(id => pictureOf(id, px).then(pic => ready.set(id, pic)).catch(() => {}))).then(show);
+    setTimeout(() => { if (floor.classList.contains('wait')) show(); }, 1500);
     if (!lesson) {
       ctx.status('Drag to look around the room');
       ctx.later(() => { if (!past.length && !over) ctx.status(this.how); }, 4000);
@@ -619,11 +748,11 @@ export default {
           if (at[t.n] === HOME) return;
           at[t.n] = HOME;
           space[t.n] = null;
-          send(t, Math.max(0, signs.indexOf(t.z)), (i % 12) * 25);
+          send(t, Math.max(0, boardOf(t)), (i % 12) * 25);
         });
         win();
       },
-      destroy() { halt(); sizes.disconnect(); window.removeEventListener('keydown', keys); },
+      destroy() { gone = true; halt(); sizes.disconnect(); window.removeEventListener('keydown', keys); },
     };
   },
 };

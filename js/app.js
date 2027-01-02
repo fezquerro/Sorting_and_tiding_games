@@ -5,10 +5,9 @@ import { adminPage, adminBar, markOpened } from './admin.js';
 import gems from './games/gems.js';
 import rooms from './games/tidy.js';
 import bottles from './games/bottles.js';
-import shelves from './games/shelves.js';
 import blend from './games/blend.js';
 
-const GAMES = [gems, rooms, bottles, shelves, blend];
+const GAMES = [gems, rooms, bottles, blend];
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const toastBox = document.getElementById('toast');
@@ -17,7 +16,9 @@ let current = null;       // the running game
 let installEvent = null;  // Android / desktop Chrome install prompt
 
 // ---------- progress ----------
-const unlocked = id => store.get(`unlocked:${id}`, 1);
+/** The last level of a game: most never end. */
+const lastOf = id => GAMES.find(g => g.id === id).levels ?? Infinity;
+const unlocked = id => Math.min(store.get(`unlocked:${id}`, 1), lastOf(id));
 const levelAt = id => Math.min(store.get(`at:${id}`, 1), unlocked(id));
 
 // ---------- small UI pieces ----------
@@ -58,7 +59,6 @@ const PREVIEW = {
     const fill = [[2, 2, 2, 2], [0, 1, 1], [4, 0, 4, 4]];
     return `<div class="pv-bottles">${fill.map(t => `<div>${t.map(c => `<i style="background:${COLORS[c].hex}"></i>`).join('')}</div>`).join('')}</div>`;
   },
-  shelves: () => `<div class="pv-row">${['duck', 'duck', 'duck'].map(itemSvg).join('')}</div>`,
   blend: () => `<div class="pv-blend">${blend.preview().map(c => `<i style="background:${c}"></i>`).join('')}</div>`,
 };
 
@@ -124,7 +124,6 @@ function showSettings() {
   const node = el(`<div class="card"><h2>Settings</h2>
     ${row('sound', 'Sound', 'Chimes and clicks')}
     ${navigator.vibrate ? row('buzz', 'Vibration', 'A small buzz on each move') : ''}
-    ${row('symbols', 'Colour symbols', 'Adds a shape to each colour in Bottles')}
     <button class="btn quiet" data-reset>Erase all progress</button>
     <button class="btn" data-close>Done</button></div>`);
   node.addEventListener('change', e => {
@@ -154,6 +153,9 @@ function showSettings() {
 }
 
 // ---------- playing ----------
+const view = document.querySelector('meta[name=viewport]'), anyZoom = view.content;
+/** A game fills the screen exactly, so it goes back to normal size and stays there. Other pages can be zoomed. */
+function lockZoom(on) { view.content = on ? `${anyZoom}, maximum-scale=1` : anyZoom; }
 function stopGame() {
   document.querySelector('.confetti')?.remove();
   toastBox.classList.remove('show');
@@ -161,6 +163,7 @@ function stopGame() {
   current.timers.forEach(clearTimeout);
   current.game?.destroy?.();
   current = null;
+  lockZoom(false);
 }
 
 /** `mode` is 'admin', 'learn' for a lesson of the tutorial, or nothing. Only normal play counts as progress. */
@@ -185,6 +188,7 @@ function play(def, level, mode = '') {
   page.querySelector('.level').onclick = () => { if (admin) location.hash = `#/admin/${def.id}`; else showLevels(def, lesson ? levelAt(def.id) : level); };
   page.querySelector('[data-restart]').onclick = () => play(def, level, mode);
 
+  lockZoom(true);
   const run = current = { timers: new Set(), game: null, won: false };
   const tools = page.querySelector('.tools');
   const status = page.querySelector('.status');
@@ -228,10 +232,11 @@ function play(def, level, mode = '') {
       if (lesson && level === def.lessons.length) store.set(`taught:${def.id}`, true);
       if (lesson) { ctx.later(() => lessonDone(def, level), delay + 900); return; }
       ctx.later(() => {
-        const node = el(`<div class="card"><h2>${def.cheer(level)}</h2><p>Level ${level} is done.</p>
-          <button class="btn" data-next autofocus>Play level ${level + 1}</button>
+        const last = level >= lastOf(def.id), next = last ? 1 : level + 1;
+        const node = el(`<div class="card"><h2>${def.cheer(level)}</h2><p>${last ? `That was the last of ${level} levels.` : `Level ${level} is done.`}</p>
+          <button class="btn" data-next autofocus>${last ? 'Start again' : `Play level ${next}`}</button>
           <button class="btn quiet" data-home>${admin ? 'Level list' : 'All games'}</button></div>`);
-        node.querySelector('[data-next]').onclick = () => { sheet.close(); if (admin) location.hash = `#/admin/${def.id}/${level + 1}`; else play(def, level + 1); };
+        node.querySelector('[data-next]').onclick = () => { sheet.close(); if (admin) location.hash = `#/admin/${def.id}/${next}`; else play(def, next); };
         node.querySelector('[data-home]').onclick = () => { sheet.close(); location.hash = admin ? `#/admin/${def.id}` : '#/'; };
         openSheet(node, 'win');
       }, delay + 900);
@@ -273,7 +278,7 @@ function lessonDone(def, level) {
 
 function showLevels(def, level) {
   const top = unlocked(def.id);
-  const count = Math.max(20, Math.ceil((top + 5) / 5) * 5);
+  const count = Math.min(lastOf(def.id), Math.max(20, Math.ceil((top + 5) / 5) * 5));
   const node = el(`<div class="card"><h2>${def.title}</h2><p>${def.how}</p><div class="levels">
     ${Array.from({ length: count }, (_, i) => i + 1).map(n => `<button data-n="${n}" ${n > top ? 'disabled' : ''} ${n === level ? 'aria-current="true"' : ''} aria-label="Level ${n}${n > top ? ', locked' : ''}">${n > top ? ICON.lock : n}</button>`).join('')}
     </div>${def.lessons ? '<button class="btn quiet" data-learn>How to play</button>' : ''}<button class="btn quiet" data-close>Close</button></div>`);
@@ -301,7 +306,7 @@ function route() {
   const admin = parts[0] === 'admin';
   const [id, number, lesson] = admin ? parts.slice(1) : parts;
   const def = GAMES.find(g => g.id === id);
-  if (admin && def && Number(number) >= 1) play(def, Math.floor(Number(number)), 'admin');
+  if (admin && def && Number(number) >= 1 && Number(number) <= lastOf(id)) play(def, Math.floor(Number(number)), 'admin');
   else if (admin) {
     stopGame();
     app.replaceChildren(adminPage(GAMES, def ?? GAMES[0]));
@@ -317,7 +322,7 @@ window.addEventListener('hashchange', route);
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   installEvent = e;
-  if (!current) showHome();
+  if (document.querySelector('main.home')) showHome();   // now with the Install button
 });
 
 if ('serviceWorker' in navigator) {

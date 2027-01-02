@@ -24,7 +24,7 @@ function grid(cols, rows, [tl, tr, bl, br]) {
 }
 const css = c => `rgb(${c.join(' ')})`;
 
-const SIZES = [[3, 4], [4, 4], [4, 5], [4, 6], [5, 6], [5, 7], [6, 7], [6, 8], [7, 8], [7, 9]];
+const SIZES = [[3, 4], [4, 4], [4, 5]];   // columns and rows: two easy levels of each, and that is all
 
 export function layout(level, rand) {
   const [cols, rows] = SIZES[Math.min(SIZES.length - 1, Math.floor((level - 1) / 2))];
@@ -63,6 +63,7 @@ export function layout(level, rand) {
 export default {
   id: 'blend',
   title: 'Colour Blend',
+  levels: SIZES.length * 2,
   how: 'Swap two tiles at a time until the colours flow. Dotted tiles stay put.',
   cheer: () => 'A perfect blend',
   preview: () => grid(5, 4, [corner(0.88, 0.1, 95), corner(0.72, 0.15, 190), corner(0.68, 0.17, 20), corner(0.48, 0.15, 290)]).map(css),

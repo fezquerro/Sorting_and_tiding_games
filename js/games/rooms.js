@@ -1,7 +1,18 @@
-// The rooms of Tidy Rooms: colours, and the categories that can come up in each. The game is in tidy.js.
+// The rooms of Tidy Rooms: colours, and the categories that always come up in each. The game is in tidy.js.
 // A category is one type of thing: its name and the drawings it uses, in turns. `:*` gives each one another
-// colour. A level takes some of the categories, more on later levels, with five to eight things in each.
+// colour. Every level adds other categories from TOYS, until there are enough.
 // Only toys and things to play with: no food and no tools.
+
+/** Every category there is. */
+export const TOYS = [
+  ['Teddies', 'teddy'], ['Bunnies', 'bunny'], ['Ducks', 'duck'], ['Dinosaurs', 'dino:*'], ['Octopuses', 'octopus:*'], ['Elephants', 'elephant'],
+  ['Turtles', 'turtle:*'], ['Penguins', 'penguin:*'], ['Frogs', 'frog'], ['Dolls', 'doll:*'], ['Robots', 'robot:*'], ['Cars', 'car:*'],
+  ['Trains', 'train:*'], ['Planes', 'plane:*'], ['Helicopters', 'heli:*'], ['Boats', 'boat:*'], ['Rockets', 'rocket:*'], ['UFOs', 'ufo:*'],
+  ['Skateboards', 'skate:*'], ['Balls', 'ball:*'], ['Kites', 'kite:*'], ['Balloons', 'balloon:*'], ['Pinwheels', 'pinwheel:*'], ['Yo-yos', 'yoyo:*'],
+  ['Spinning tops', 'top:*'], ['Buckets', 'bucket:*'], ['Drums', 'drum:*'], ['Trumpets', 'trumpet:*'], ['Guitars', 'guitar:*'], ['Xylophones', 'xylo:*'],
+  ['Blocks', 'block:*'], ['Ring towers', 'rings'], ['Puzzle pieces', 'puzzle:*'], ['Dice', 'dice'], ['Stars', 'star:*'], ['Castles', 'castle:*'],
+  ['Crowns', 'crown:*'], ['Caps', 'cap:*'], ['Books', 'book:*'], ['Pencils', 'pencil:*'],
+];
 export const ROOMS = [
   {
     name: 'The bedroom', wall: '#BFD9EE', floor: '#DDB083',

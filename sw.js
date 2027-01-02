@@ -1,10 +1,10 @@
 // Offline support. Online: always the newest files. Offline or very slow: the saved copy.
 // Add any new file to FILES so it is also available offline.
-const CACHE = 'all-sorted-v13';
+const CACHE = 'all-sorted-v20';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/admin.js', 'js/core.js', 'js/art.js', 'js/things.js',
-  'js/games/gems.js', 'js/games/pictures.js', 'js/games/rooms.js', 'js/games/tidy.js', 'js/games/scenes.js', 'js/games/bottles.js', 'js/games/shelves.js', 'js/games/blend.js',
+  'js/games/gems.js', 'js/games/pictures.js', 'js/games/rooms.js', 'js/games/tidy.js', 'js/games/scenes.js', 'js/games/bottles.js', 'js/games/blend.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

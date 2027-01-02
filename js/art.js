@@ -12,9 +12,11 @@ export function drawItem(id) {
   return DRAW[name](TINT[tint]);
 }
 export const itemSvg = id => `<svg viewBox="-26 -26 52 52" aria-hidden="true">${drawItem(id)}</svg>`;
+const FULL = { heli: 'helicopter', xylo: 'xylophone', skate: 'skateboard', ufo: 'UFO', dino: 'dinosaur', rings: 'ring tower', top: 'spinning top', yoyo: 'yo-yo', puzzle: 'puzzle piece' };
 export const itemName = id => {
   const [name, tint] = id.split(':');
-  return tint ? `${tint} ${name}` : name;
+  const full = FULL[name] ?? name;
+  return tint ? `${tint} ${full}` : full;
 };
 
 const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
